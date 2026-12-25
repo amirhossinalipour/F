@@ -1,0 +1,5 @@
+برای ساخت APK:
+- GitHub Actions: فایل‌ها را در یک مخزن خصوصی بگذار، Actions > Build Android APK > Run workflow.
+- Windows: .\gradlew.bat assembleDebug
+- Linux/macOS: ./gradlew assembleDebug
+خروجی: app/build/outputs/apk/debug/app-debug.apk
