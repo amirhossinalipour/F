@@ -3192,3 +3192,28 @@ body[data-theme="light"] .subject-list>.subject-card{box-shadow:0 6px 16px rgba(
 .focus-timer-target{display:flex;flex-wrap:wrap;align-items:center;justify-content:center;gap:7px 13px;margin:12px auto 4px;padding:10px 13px;max-width:560px;border:1px solid var(--accent);border-radius:13px;background:color-mix(in srgb,var(--accent) 10%,var(--panel));font-size:11px;color:var(--text)}
 .focus-timer-target strong{color:var(--accent)}
 .focus-timer-target span{color:var(--muted)}
+
+
+/* Native Android focus-mode setup controls */
+.focus-mode-field{margin-top:8px;padding:14px;border:1px solid var(--line);border-radius:16px;background:color-mix(in srgb,var(--panel) 88%,var(--accent) 12%)}
+.focus-mode-options{display:grid;grid-template-columns:1fr 1fr;gap:9px;margin-top:8px}
+.focus-mode-option{min-height:46px;border:1px solid var(--line);border-radius:13px;background:var(--panel);color:var(--text);font:inherit;font-size:13px;font-weight:700}
+.focus-mode-option.selected{border-color:var(--accent);background:color-mix(in srgb,var(--accent) 15%,var(--panel));color:var(--accent)}
+.focus-mode-hint,.focus-mode-unavailable{margin-top:9px;line-height:1.9}
+.focus-mode-settings{margin-top:13px;display:grid;gap:11px}
+.focus-duration-row{display:flex;align-items:center;justify-content:space-between;gap:12px}
+.focus-duration-row label{font-size:13px;color:var(--text)}
+.focus-duration-row input{width:94px;min-height:42px;border:1px solid var(--line);border-radius:10px;background:var(--panel);color:var(--text);text-align:center;font:inherit}
+.focus-mode-settings>p{line-height:1.9;margin:0}
+.focus-app-list{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:7px;max-height:250px;overflow:auto;padding:2px}
+.focus-app-option{display:flex;align-items:center;gap:7px;min-width:0;padding:8px;border:1px solid var(--line);border-radius:11px;background:var(--panel);font-size:12px}
+.focus-app-option input{accent-color:var(--accent);flex:0 0 auto}
+.focus-app-icon{width:25px;height:25px;display:grid;place-items:center;flex:0 0 25px}
+.focus-app-icon img{width:24px;height:24px;object-fit:contain}
+.focus-app-label{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.focus-accessibility-row{display:grid;gap:8px}
+#focus-accessibility-status{font-size:12px;line-height:1.8}
+#focus-accessibility-status.is-enabled{color:var(--green)}
+#focus-accessibility-status.is-disabled{color:var(--muted)}
+.focus-accessibility-button{width:100%}
+@media(max-width:390px){.focus-app-list{grid-template-columns:1fr}}
