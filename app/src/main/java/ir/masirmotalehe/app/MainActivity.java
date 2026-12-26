@@ -254,6 +254,10 @@ public class MainActivity extends Activity {
             });
         }
 
+        @JavascriptInterface public boolean startFocusGuard(String packagesJson) {
+            return startFocusGuard(packagesJson,45L*60L*1000L,"مطالعه");
+        }
+
         @JavascriptInterface public boolean startFocusGuard(String packagesJson,long durationMs,String subject) {
             if(!isFocusAccessibilityEnabled() || durationMs<300000L || durationMs>10800000L) return false;
             try {
