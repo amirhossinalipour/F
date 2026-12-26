@@ -7,6 +7,7 @@ import android.content.ComponentName;
 import android.content.Context;
 import android.content.Intent;
 import android.content.SharedPreferences;
+import android.content.pm.ApplicationInfo;
 import android.content.pm.PackageManager;
 import android.content.pm.ResolveInfo;
 import android.graphics.Bitmap;
@@ -180,6 +181,24 @@ public class MainActivity extends Activity {
         return result;
     }
 
+    private List<ApplicationInfo> focusVisibleApplications() {
+        PackageManager pm=getPackageManager();
+        Set<String> launcherPackages=new java.util.HashSet<>();
+        for(ResolveInfo info:launchableActivities()) {
+            if(info.activityInfo!=null) launcherPackages.add(info.activityInfo.packageName);
+        }
+        Map<String,ApplicationInfo> unique=new LinkedHashMap<>();
+        for(ApplicationInfo info:pm.getInstalledApplications(PackageManager.GET_META_DATA)) {
+            if(info==null || info.packageName==null || getPackageName().equals(info.packageName)) continue;
+            boolean userInstalled=(info.flags & ApplicationInfo.FLAG_SYSTEM)==0 ||
+                    (info.flags & ApplicationInfo.FLAG_UPDATED_SYSTEM_APP)!=0;
+            if(userInstalled || launcherPackages.contains(info.packageName)) unique.put(info.packageName,info);
+        }
+        List<ApplicationInfo> result=new ArrayList<>(unique.values());
+        Collections.sort(result,Comparator.comparing(x->String.valueOf(pm.getApplicationLabel(x)).toLowerCase()));
+        return result;
+    }
+
     private boolean isEssentialHandler(String pkg,Intent intent) {
         ResolveInfo info=getPackageManager().resolveActivity(intent,PackageManager.MATCH_DEFAULT_ONLY);
         return info!=null && info.activityInfo!=null && pkg.equals(info.activityInfo.packageName);
@@ -193,7 +212,10 @@ public class MainActivity extends Activity {
         Intent camera=new Intent(android.provider.MediaStore.ACTION_IMAGE_CAPTURE);
         Intent alarms=new Intent("android.intent.action.SHOW_ALARMS");
         Intent settings=new Intent(Settings.ACTION_SETTINGS);
-        return isEssentialHandler(pkg,home)||isEssentialHandler(pkg,dial)||isEssentialHandler(pkg,sms)||
+        String defaultIme=Settings.Secure.getString(getContentResolver(),Settings.Secure.DEFAULT_INPUT_METHOD);
+        ComponentName ime=defaultIme==null?null:ComponentName.unflattenFromString(defaultIme);
+        return (ime!=null && pkg.equals(ime.getPackageName())) ||
+                isEssentialHandler(pkg,home)||isEssentialHandler(pkg,dial)||isEssentialHandler(pkg,sms)||
                 isEssentialHandler(pkg,camera)||isEssentialHandler(pkg,alarms)||isEssentialHandler(pkg,settings);
     }
 
@@ -203,13 +225,13 @@ public class MainActivity extends Activity {
         @JavascriptInterface public String getLaunchableAppsJson() {
             JSONArray array=new JSONArray();
             PackageManager pm=getPackageManager();
-            for(ResolveInfo info:launchableActivities()) {
+            for(ApplicationInfo info:focusVisibleApplications()) {
                 try {
-                    String pkg=info.activityInfo.packageName;
                     JSONObject item=new JSONObject();
-                    item.put("packageName",pkg);
-                    item.put("label",String.valueOf(info.loadLabel(pm)));
-                    item.put("iconDataUri",iconDataUri(info.loadIcon(pm)));
+                    item.put("packageName",info.packageName);
+                    item.put("label",String.valueOf(pm.getApplicationLabel(info)));
+                    item.put("iconDataUri",iconDataUri(pm.getApplicationIcon(info)));
+                    item.put("isSystemApp",(info.flags & ApplicationInfo.FLAG_SYSTEM)!=0);
                     array.put(item);
                 } catch(Exception ignored) { }
             }
@@ -237,7 +259,7 @@ public class MainActivity extends Activity {
             try {
                 JSONArray requested=new JSONArray(packagesJson);
                 Set<String> installed=new java.util.HashSet<>();
-                for(ResolveInfo info:launchableActivities()) if(info.activityInfo!=null) installed.add(info.activityInfo.packageName);
+                for(ApplicationInfo info:focusVisibleApplications()) if(info.packageName!=null) installed.add(info.packageName);
                 java.util.HashSet<String> allowed=new java.util.HashSet<>();
                 for(int i=0;i<requested.length();i++) {
                     String pkg=requested.optString(i,"");
