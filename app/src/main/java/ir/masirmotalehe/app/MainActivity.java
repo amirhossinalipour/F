@@ -172,7 +172,7 @@ public class MainActivity extends Activity {
 
     private List<ResolveInfo> launchableActivities() {
         Intent intent=new Intent(Intent.ACTION_MAIN); intent.addCategory(Intent.CATEGORY_LAUNCHER);
-        List<ResolveInfo> list=getPackageManager().queryIntentActivities(intent,PackageManager.MATCH_DEFAULT_ONLY);
+        List<ResolveInfo> list=getPackageManager().queryIntentActivities(intent,0);
         Map<String,ResolveInfo> unique=new LinkedHashMap<>();
         for(ResolveInfo info:list) if(info.activityInfo!=null && !getPackageName().equals(info.activityInfo.packageName))
             unique.put(info.activityInfo.packageName,info);
