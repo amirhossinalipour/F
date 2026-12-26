@@ -279,6 +279,8 @@ public class MainActivity extends Activity {
             } catch(Exception e) { return false; }
         }
 
+         @JavascriptInterface public void configureFocusSession(long durationMs,String subject) { if(durationMs<300000L || durationMs>10800000L)return; focusPrefs().edit().putLong("session_remaining_ms",durationMs).putLong("session_updated_at",System.currentTimeMillis()).putBoolean("session_paused",false).putString("app_attempts_json","{}").putString("focus_subject",subject==null?"مطالعه":subject).apply(); }
+
         @JavascriptInterface public void setFocusGuardPaused(boolean paused,long remainingMs) {
             if(remainingMs<0) remainingMs=0;
             focusPrefs().edit().putLong("session_remaining_ms",remainingMs)
