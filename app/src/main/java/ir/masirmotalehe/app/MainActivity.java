@@ -254,8 +254,8 @@ public class MainActivity extends Activity {
             });
         }
 
-        @JavascriptInterface public boolean startFocusGuard(String packagesJson) {
-            if(!isFocusAccessibilityEnabled()) return false;
+        @JavascriptInterface public boolean startFocusGuard(String packagesJson,long durationMs,String subject) {
+            if(!isFocusAccessibilityEnabled() || durationMs<300000L || durationMs>10800000L) return false;
             try {
                 JSONArray requested=new JSONArray(packagesJson);
                 Set<String> installed=new java.util.HashSet<>();
@@ -266,9 +266,19 @@ public class MainActivity extends Activity {
                     if(pkg.matches("[A-Za-z0-9._]+") && installed.contains(pkg) && !isEssentialPackage(pkg)) allowed.add(pkg);
                 }
                 if(allowed.isEmpty()) return false;
-                focusPrefs().edit().putStringSet(PREF_ALLOWED,allowed).putBoolean(PREF_ACTIVE,true).apply();
+                focusPrefs().edit().putStringSet(PREF_ALLOWED,allowed).putBoolean(PREF_ACTIVE,true)
+                    .putLong("session_remaining_ms",durationMs).putLong("session_updated_at",System.currentTimeMillis())
+                    .putBoolean("session_paused",false).putString("app_attempts_json","{}")
+                    .remove("temporary_package").remove("temporary_until")
+                    .putString("focus_subject",subject==null?"مطالعه":subject).apply();
                 return true;
             } catch(Exception e) { return false; }
+        }
+
+        @JavascriptInterface public void setFocusGuardPaused(boolean paused,long remainingMs) {
+            if(remainingMs<0) remainingMs=0;
+            focusPrefs().edit().putLong("session_remaining_ms",remainingMs)
+                .putLong("session_updated_at",System.currentTimeMillis()).putBoolean("session_paused",paused).apply();
         }
 
         @JavascriptInterface public void stopFocusGuard() {
