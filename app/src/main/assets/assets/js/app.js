@@ -1181,6 +1181,28 @@ function refreshFocusAccessibilityStatus(){
  status.classList.toggle('is-enabled',enabled);
  status.classList.toggle('is-disabled',!enabled);
 }
+function syncFocusAllowedApps(){
+ const list=document.getElementById('focus-app-list');
+ if(!list||!setupDraft)return;
+ setupDraft.focusAllowedPackages=[...list.querySelectorAll('input[data-focus-package]:checked')].map(input=>input.dataset.focusPackage).filter(Boolean);
+ const selected=document.getElementById('focus-app-selected-count');
+ if(selected)selected.textContent=fa(setupDraft.focusAllowedPackages.length);
+}
+function filterFocusApps(query){
+ const list=document.getElementById('focus-app-list');
+ if(!list)return;
+ const q=String(query||'').trim().toLocaleLowerCase();
+ let visible=0;
+ list.querySelectorAll('[data-focus-app-row]').forEach(row=>{
+  const match=!q||String(row.dataset.focusSearch||'').includes(q);
+  row.classList.toggle('hidden',!match);
+  if(match)visible++;
+ });
+ const result=document.getElementById('focus-app-result-count');
+ if(result)result.textContent=fa(visible)+' برنامه';
+ const empty=document.getElementById('focus-app-no-results');
+ if(empty)empty.classList.toggle('hidden',visible!==0);
+}
 function renderFocusModeControls(){
  if(setupDraft.manual)return '';
  const bridge=getNativeFocusBridge();
@@ -1192,12 +1214,18 @@ function renderFocusModeControls(){
  const appRows=apps.map(app=>{
   const pkg=String(app.packageName||'');
   if(!pkg)return '';
+  const label=String(app.label||pkg);
+  const search=(label+' '+pkg).toLocaleLowerCase();
   const checked=selected.has(pkg)?' checked':'';
   const icon=app.iconDataUri?'<img alt="" loading="lazy" src="'+esc(app.iconDataUri)+'">':'<span>◉</span>';
-  return '<label class="focus-app-option"><input type="checkbox" data-focus-package="'+esc(pkg)+'"'+checked+'><span class="focus-app-icon">'+icon+'</span><span class="focus-app-label">'+esc(app.label||pkg)+'</span></label>';
+  return '<label class="focus-app-option" data-focus-app-row data-focus-search="'+esc(search)+'">'+
+   '<span class="focus-app-main"><span class="focus-app-icon">'+icon+'</span><span class="focus-app-label">'+esc(label)+'</span></span>'+
+   '<input class="focus-app-checkbox" type="checkbox" data-focus-package="'+esc(pkg)+'"'+checked+' aria-label="اجازه استفاده از '+esc(label)+'">'+
+  '</label>';
  }).join('');
  let accessText='برای اجرای حالت تمرکز، دسترسی نگهبان تمرکز را فعال کن.';
  try{if(bridge.isFocusAccessibilityEnabled())accessText='دسترسی نگهبان تمرکز فعال است ✓';}catch(_){}
+ const emptyApps=!appRows;
  return '<div id="focus-mode-container" class="field full focus-mode-field">'+
   '<label>حالت کرنومتر</label>'+
   '<div class="focus-mode-options">'+
@@ -1208,7 +1236,15 @@ function renderFocusModeControls(){
    '<div class="focus-mode-settings">'+
     '<div class="focus-duration-row"><label for="focus-duration">مدت هدف (دقیقه)</label><input id="focus-duration" type="number" min="5" max="180" step="1" value="'+esc(String(setupDraft.focusDurationMinutes||45))+'"></div>'+
     '<p class="muted tiny">برنامه‌هایی را که می‌خواهی هنگام تمرکز قابل استفاده بمانند انتخاب کن. سایر برنامه‌ها هنگام بازشدن به صفحهٔ خانه برمی‌گردند. تماس، پیامک، دوربین، صفحهٔ خانه و تنظیمات ضروری مستثنا هستند.</p>'+
-    '<div class="focus-app-list" aria-label="برنامه‌های مجاز">'+(appRows||'<div class="muted tiny">فهرست برنامه‌ها بارگذاری نشد؛ برنامه را یک‌بار ببند و دوباره باز کن.</div>')+'</div>'+
+    '<div class="focus-app-picker">'+
+     '<div class="focus-app-toolbar"><div class="focus-app-heading"><strong>برنامه‌های قابل استفاده</strong><span id="focus-app-result-count">'+fa(apps.length)+' برنامه</span><span class="focus-app-selected">انتخاب‌شده: <b id="focus-app-selected-count">'+fa(selected.size)+'</b></span></div>'+
+      '<input id="focus-app-search" class="focus-app-search" type="search" autocomplete="off" placeholder="جست‌وجوی نام برنامه…">'+
+      '<div class="focus-app-list-actions"><button type="button" class="focus-app-action" data-action="focus-select-visible">انتخاب نتایج</button><button type="button" class="focus-app-action" data-action="focus-clear-all">پاک‌کردن انتخاب‌ها</button></div>'+
+     '</div>'+
+     '<div id="focus-app-list" class="focus-app-list" aria-label="برنامه‌های مجاز">'+(appRows||'<div class="muted tiny focus-app-empty">برنامهٔ قابل اجرایی پیدا نشد.</div>')+'</div>'+
+     '<div id="focus-app-no-results" class="muted tiny focus-app-empty hidden">برنامه‌ای با این نام پیدا نشد.</div>'+
+     '<p class="focus-app-note">فهرست شامل برنامه‌هایی است که میانبر اجرایی در فهرست برنامه‌های گوشی دارند؛ برنامه‌های سیستمی ضروری جداگانه مستثنا هستند.</p>'+
+    '</div>'+
     '<div class="focus-accessibility-row"><span id="focus-accessibility-status" class="'+(accessText.includes('✓')?'is-enabled':'is-disabled')+'">'+accessText+'</span><button type="button" class="btn btn-soft focus-accessibility-button" data-action="focus-open-accessibility">باز کردن تنظیمات دسترس‌پذیری</button></div>'+
    '</div>':'<div class="muted tiny focus-mode-hint">برای محدودماندن برنامه‌های دیگر در زمان مطالعه، «حالت تمرکز» را انتخاب کن.</div>')+
  '</div>';
@@ -1615,8 +1651,41 @@ document.addEventListener('click',e=>{
   if(bridge){try{bridge.openFocusAccessibilitySettings();}catch(_){notify('بازکردن تنظیمات دسترس‌پذیری ممکن نشد.','error');}}
  }
 });
+document.addEventListener('click',e=>{
+ const modeButton=e.target.closest('[data-action="focus-mode-choice"]');
+ if(modeButton){
+  e.preventDefault();
+  if(!setupDraft||setupDraft.manual)return;
+  setupDraft.focusModeEnabled=modeButton.dataset.mode==='focus';
+  const holder=document.getElementById('focus-mode-container');
+  if(holder)holder.outerHTML=renderFocusModeControls();
+  refreshFocusAccessibilityStatus();
+  return;
+ }
+ const settingsButton=e.target.closest('[data-action="focus-open-accessibility"]');
+ if(settingsButton){
+  e.preventDefault();
+  const bridge=getNativeFocusBridge();
+  if(bridge){try{bridge.openFocusAccessibilitySettings();}catch(_){notify('بازکردن تنظیمات دسترس‌پذیری ممکن نشد.','error');}}
+  return;
+ }
+ if(e.target.closest('[data-action="focus-select-visible"]')){
+  document.querySelectorAll('#focus-app-list [data-focus-app-row]:not(.hidden) input[data-focus-package]').forEach(input=>{input.checked=true;});
+  syncFocusAllowedApps();
+  return;
+ }
+ if(e.target.closest('[data-action="focus-clear-all"]')){
+  document.querySelectorAll('#focus-app-list input[data-focus-package]').forEach(input=>{input.checked=false;});
+  syncFocusAllowedApps();
+  return;
+ }
+});
+document.addEventListener('change',e=>{
+ if(e.target.matches('#focus-app-list input[data-focus-package]'))syncFocusAllowedApps();
+});
 document.addEventListener('input',e=>{
  if(e.target.id==='focus-duration'&&setupDraft)setupDraft.focusDurationMinutes=Number(e.target.value)||45;
+ if(e.target.id==='focus-app-search')filterFocusApps(e.target.value);
 });
 
 document.getElementById('floating-add').addEventListener('click',()=>beginSetup(defaultStudySubject(),true));
