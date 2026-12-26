@@ -134,7 +134,7 @@ public class FocusGuardService extends AccessibilityService {
         try{
             ApplicationInfo info=getPackageManager().getApplicationInfo(pkg,0);
             if((info.flags & ApplicationInfo.FLAG_SYSTEM)!=0)return true;
-        }catch(PackageManager.NameNotFoundException ignored){return true;}
+        }catch(PackageManager.NameNotFoundException ignored){return false;}
         Intent home=new Intent(Intent.ACTION_MAIN);home.addCategory(Intent.CATEGORY_HOME);
         Intent dial=new Intent(Intent.ACTION_DIAL);
         Intent sms=new Intent(Intent.ACTION_SENDTO,Uri.parse("smsto:"));
