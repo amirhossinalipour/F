@@ -211,7 +211,6 @@ public class MainActivity extends Activity {
                     item.put("label",String.valueOf(info.loadLabel(pm)));
                     item.put("iconDataUri",iconDataUri(info.loadIcon(pm)));
                     array.put(item);
-                    if(array.length()>=120) break;
                 } catch(Exception ignored) { }
             }
             return array.toString();
