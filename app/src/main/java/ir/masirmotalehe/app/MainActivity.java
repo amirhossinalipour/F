@@ -1,0 +1,316 @@
+package ir.masirmotalehe.app;
+
+import android.app.Activity;
+import android.app.AlertDialog;
+import android.content.ActivityNotFoundException;
+import android.content.ComponentName;
+import android.content.Context;
+import android.content.Intent;
+import android.content.SharedPreferences;
+import android.content.pm.PackageManager;
+import android.content.pm.ResolveInfo;
+import android.graphics.Bitmap;
+import android.graphics.Canvas;
+import android.graphics.drawable.Drawable;
+import android.net.Uri;
+import android.os.Build;
+import android.os.Bundle;
+import android.provider.Settings;
+import android.view.View;
+import android.view.Window;
+import android.view.WindowInsets;
+import android.view.WindowManager;
+import android.webkit.JavascriptInterface;
+import android.webkit.ValueCallback;
+import android.webkit.WebChromeClient;
+import android.webkit.WebResourceRequest;
+import android.webkit.WebResourceResponse;
+import android.webkit.WebSettings;
+import android.webkit.WebView;
+import android.webkit.WebViewClient;
+import android.widget.Toast;
+import android.print.PrintAttributes;
+import android.print.PrintDocumentAdapter;
+import android.print.PrintManager;
+import android.util.Base64;
+
+import androidx.webkit.ServiceWorkerClientCompat;
+import androidx.webkit.ServiceWorkerControllerCompat;
+import androidx.webkit.WebViewAssetLoader;
+import androidx.webkit.WebViewFeature;
+
+import org.json.JSONArray;
+import org.json.JSONObject;
+
+import java.io.ByteArrayOutputStream;
+import java.io.OutputStream;
+import java.nio.charset.StandardCharsets;
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.Comparator;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+
+public class MainActivity extends Activity {
+    private static final int REQUEST_FILE_CHOOSER = 4101;
+    private static final int REQUEST_SAVE_DOCUMENT = 4102;
+    private static final String APP_HOST = "appassets.androidplatform.net";
+    private static final String FOCUS_PREFS = "masir_focus_guard";
+    private static final String PREF_ACTIVE = "active";
+    private static final String PREF_ALLOWED = "allowed_packages";
+
+    private WebView webView;
+    private ValueCallback<Uri[]> filePathCallback;
+    private PendingSave pendingSave;
+    private WebViewAssetLoader assetLoader;
+
+    private static final class PendingSave {
+        final String filename, content, mimeType;
+        PendingSave(String filename, String content, String mimeType) {
+            this.filename = filename; this.content = content; this.mimeType = mimeType;
+        }
+    }
+
+    @Override protected void onCreate(Bundle savedInstanceState) {
+        super.onCreate(savedInstanceState);
+        configureSystemBars();
+        assetLoader = new WebViewAssetLoader.Builder().setDomain(APP_HOST)
+                .addPathHandler("/assets/", new WebViewAssetLoader.AssetsPathHandler(this)).build();
+        configureServiceWorker();
+        createWebView();
+        if (savedInstanceState == null || webView.restoreState(savedInstanceState) == null)
+            webView.loadUrl("https://" + APP_HOST + "/assets/index.html");
+    }
+
+    private void configureSystemBars() {
+        Window w=getWindow();
+        w.setStatusBarColor(android.graphics.Color.rgb(16,22,51));
+        w.setNavigationBarColor(android.graphics.Color.rgb(16,22,51));
+        w.getDecorView().setSystemUiVisibility(0);
+        if (Build.VERSION.SDK_INT>=Build.VERSION_CODES.R) {
+            w.setNavigationBarContrastEnforced(false); w.setStatusBarContrastEnforced(false);
+        }
+    }
+
+    private void configureServiceWorker() {
+        if (WebViewFeature.isFeatureSupported(WebViewFeature.SERVICE_WORKER_BASIC_USAGE)) {
+            ServiceWorkerControllerCompat.getInstance().setServiceWorkerClient(new ServiceWorkerClientCompat() {
+                @Override public WebResourceResponse shouldInterceptRequest(WebResourceRequest request) {
+                    return assetLoader.shouldInterceptRequest(request.getUrl());
+                }
+            });
+        }
+    }
+
+    private WebResourceResponse interceptAsset(Uri uri) {
+        return assetLoader.shouldInterceptRequest(uri);
+    }
+
+    private void createWebView() {
+        webView=new WebView(this);
+        webView.setBackgroundColor(android.graphics.Color.rgb(16,22,51));
+        webView.setVerticalScrollBarEnabled(false);
+        webView.setHorizontalScrollBarEnabled(false);
+        webView.setOverScrollMode(View.OVER_SCROLL_NEVER);
+        WebSettings settings=webView.getSettings();
+        settings.setJavaScriptEnabled(true); settings.setDomStorageEnabled(true);
+        settings.setDatabaseEnabled(true); settings.setAllowFileAccess(false);
+        settings.setAllowContentAccess(true); settings.setSupportZoom(false);
+        settings.setBuiltInZoomControls(false); settings.setDisplayZoomControls(false);
+        settings.setJavaScriptCanOpenWindowsAutomatically(false);
+        settings.setMixedContentMode(WebSettings.MIXED_CONTENT_NEVER_ALLOW);
+        webView.addJavascriptInterface(new NativeBridge(),"MasirAndroid");
+        webView.setWebViewClient(new WebViewClient() {
+            @Override public WebResourceResponse shouldInterceptRequest(WebView view, WebResourceRequest request) {
+                return interceptAsset(request.getUrl());
+            }
+            @Override public boolean shouldOverrideUrlLoading(WebView view, WebResourceRequest request) {
+                Uri uri=request.getUrl();
+                if (APP_HOST.equals(uri.getHost()) && "https".equalsIgnoreCase(uri.getScheme())) return false;
+                String scheme=uri.getScheme()==null?"":uri.getScheme().toLowerCase();
+                if ("https".equals(scheme)||"http".equals(scheme)||"mailto".equals(scheme)||"tel".equals(scheme)) {
+                    try { startActivity(new Intent(Intent.ACTION_VIEW,uri)); }
+                    catch (ActivityNotFoundException ignored) { Toast.makeText(MainActivity.this,"برنامه‌ای برای بازکردن این پیوند پیدا نشد.",Toast.LENGTH_SHORT).show(); }
+                }
+                return true;
+            }
+        });
+        webView.setWebChromeClient(new WebChromeClient() {
+            @Override public boolean onShowFileChooser(WebView view, ValueCallback<Uri[]> callback, FileChooserParams params) {
+                if(filePathCallback!=null) filePathCallback.onReceiveValue(null);
+                filePathCallback=callback;
+                try { startActivityForResult(params.createIntent(),REQUEST_FILE_CHOOSER); return true; }
+                catch(ActivityNotFoundException e) { filePathCallback=null; Toast.makeText(MainActivity.this,"انتخاب فایل در این دستگاه در دسترس نیست.",Toast.LENGTH_LONG).show(); return false; }
+            }
+            @Override public boolean onJsAlert(WebView view,String url,String message,android.webkit.JsResult result) {
+                new AlertDialog.Builder(MainActivity.this).setMessage(message).setPositiveButton("باشه",(d,w)->result.confirm()).setOnCancelListener(d->result.cancel()).show(); return true;
+            }
+            @Override public boolean onJsConfirm(WebView view,String url,String message,android.webkit.JsResult result) {
+                new AlertDialog.Builder(MainActivity.this).setMessage(message).setPositiveButton("تأیید",(d,w)->result.confirm()).setNegativeButton("انصراف",(d,w)->result.cancel()).setOnCancelListener(d->result.cancel()).show(); return true;
+            }
+        });
+        if(Build.VERSION.SDK_INT>=Build.VERSION_CODES.R) webView.setOnApplyWindowInsetsListener((v,insets)->{
+            android.graphics.Insets bars=insets.getInsets(WindowInsets.Type.systemBars());
+            v.setPadding(bars.left,bars.top,bars.right,bars.bottom); return insets;
+        }); else webView.setFitsSystemWindows(true);
+        setContentView(webView);
+    }
+
+    private SharedPreferences focusPrefs() { return getSharedPreferences(FOCUS_PREFS,MODE_PRIVATE); }
+
+    private String iconDataUri(Drawable drawable) {
+        try {
+            int size=48; Bitmap bitmap=Bitmap.createBitmap(size,size,Bitmap.Config.ARGB_8888);
+            Canvas canvas=new Canvas(bitmap); drawable.setBounds(0,0,size,size); drawable.draw(canvas);
+            ByteArrayOutputStream out=new ByteArrayOutputStream(); bitmap.compress(Bitmap.CompressFormat.PNG,90,out);
+            bitmap.recycle(); return "data:image/png;base64,"+Base64.encodeToString(out.toByteArray(),Base64.NO_WRAP);
+        } catch(Exception e) { return ""; }
+    }
+
+    private List<ResolveInfo> launchableActivities() {
+        Intent intent=new Intent(Intent.ACTION_MAIN); intent.addCategory(Intent.CATEGORY_LAUNCHER);
+        List<ResolveInfo> list=getPackageManager().queryIntentActivities(intent,PackageManager.MATCH_DEFAULT_ONLY);
+        Map<String,ResolveInfo> unique=new LinkedHashMap<>();
+        for(ResolveInfo info:list) if(info.activityInfo!=null && !getPackageName().equals(info.activityInfo.packageName))
+            unique.put(info.activityInfo.packageName,info);
+        List<ResolveInfo> result=new ArrayList<>(unique.values());
+        Collections.sort(result,Comparator.comparing(x->String.valueOf(x.loadLabel(getPackageManager())).toLowerCase()));
+        return result;
+    }
+
+    private boolean isEssentialHandler(String pkg,Intent intent) {
+        ResolveInfo info=getPackageManager().resolveActivity(intent,PackageManager.MATCH_DEFAULT_ONLY);
+        return info!=null && info.activityInfo!=null && pkg.equals(info.activityInfo.packageName);
+    }
+
+    private boolean isEssentialPackage(String pkg) {
+        if(pkg==null || pkg.equals("android") || pkg.equals("com.android.systemui") || pkg.equals(getPackageName())) return true;
+        Intent home=new Intent(Intent.ACTION_MAIN); home.addCategory(Intent.CATEGORY_HOME);
+        Intent dial=new Intent(Intent.ACTION_DIAL);
+        Intent sms=new Intent(Intent.ACTION_SENDTO,Uri.parse("smsto:"));
+        Intent camera=new Intent(android.provider.MediaStore.ACTION_IMAGE_CAPTURE);
+        Intent alarms=new Intent("android.intent.action.SHOW_ALARMS");
+        Intent settings=new Intent(Settings.ACTION_SETTINGS);
+        return isEssentialHandler(pkg,home)||isEssentialHandler(pkg,dial)||isEssentialHandler(pkg,sms)||
+                isEssentialHandler(pkg,camera)||isEssentialHandler(pkg,alarms)||isEssentialHandler(pkg,settings);
+    }
+
+    private final class NativeBridge {
+        @JavascriptInterface public boolean isFocusModeSupported() { return true; }
+
+        @JavascriptInterface public String getLaunchableAppsJson() {
+            JSONArray array=new JSONArray();
+            PackageManager pm=getPackageManager();
+            for(ResolveInfo info:launchableActivities()) {
+                try {
+                    String pkg=info.activityInfo.packageName;
+                    JSONObject item=new JSONObject();
+                    item.put("packageName",pkg);
+                    item.put("label",String.valueOf(info.loadLabel(pm)));
+                    item.put("iconDataUri",iconDataUri(info.loadIcon(pm)));
+                    array.put(item);
+                    if(array.length()>=120) break;
+                } catch(Exception ignored) { }
+            }
+            return array.toString();
+        }
+
+        @JavascriptInterface public boolean isFocusAccessibilityEnabled() {
+            String enabled=Settings.Secure.getString(getContentResolver(),Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES);
+            if(enabled==null) return false;
+            ComponentName component=new ComponentName(MainActivity.this,FocusGuardService.class);
+            String wanted=component.flattenToString();
+            for(String part:enabled.split(":")) if(wanted.equalsIgnoreCase(part)) return true;
+            return false;
+        }
+
+        @JavascriptInterface public void openFocusAccessibilitySettings() {
+            runOnUiThread(()->{
+                try { startActivity(new Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)); }
+                catch(ActivityNotFoundException e) { Toast.makeText(MainActivity.this,"تنظیمات دسترس‌پذیری در دسترس نیست.",Toast.LENGTH_LONG).show(); }
+            });
+        }
+
+        @JavascriptInterface public boolean startFocusGuard(String packagesJson) {
+            if(!isFocusAccessibilityEnabled()) return false;
+            try {
+                JSONArray requested=new JSONArray(packagesJson);
+                Set<String> installed=new java.util.HashSet<>();
+                for(ResolveInfo info:launchableActivities()) if(info.activityInfo!=null) installed.add(info.activityInfo.packageName);
+                java.util.HashSet<String> allowed=new java.util.HashSet<>();
+                for(int i=0;i<requested.length();i++) {
+                    String pkg=requested.optString(i,"");
+                    if(pkg.matches("[A-Za-z0-9._]+") && installed.contains(pkg) && !isEssentialPackage(pkg)) allowed.add(pkg);
+                }
+                if(allowed.isEmpty()) return false;
+                focusPrefs().edit().putStringSet(PREF_ALLOWED,allowed).putBoolean(PREF_ACTIVE,true).apply();
+                return true;
+            } catch(Exception e) { return false; }
+        }
+
+        @JavascriptInterface public void stopFocusGuard() {
+            focusPrefs().edit().putBoolean(PREF_ACTIVE,false).remove(PREF_ALLOWED).apply();
+        }
+
+        @JavascriptInterface public void setKeepScreenOn(final boolean enabled) {
+            runOnUiThread(()->{ if(enabled)getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON); else getWindow().clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON); });
+        }
+
+        @JavascriptInterface public void printPage() {
+            runOnUiThread(()->{
+                PrintManager pm=(PrintManager)getSystemService(Context.PRINT_SERVICE);
+                if(pm==null||webView==null) { Toast.makeText(MainActivity.this,"چاپ گزارش در این دستگاه در دسترس نیست.",Toast.LENGTH_LONG).show(); return; }
+                String name=getString(R.string.app_name)+" - گزارش";
+                PrintDocumentAdapter adapter=webView.createPrintDocumentAdapter(name);
+                pm.print(name,adapter,new PrintAttributes.Builder().build());
+            });
+        }
+
+        @JavascriptInterface public void saveTextFile(final String filename,final String content,final String mimeType) {
+            runOnUiThread(()->{
+                String safeName=filename==null||filename.trim().isEmpty()?"masir-motalehe-backup.json":filename.replaceAll("[\\\\/:*?\"<>|]","_");
+                String safeMime=mimeType==null||mimeType.trim().isEmpty()?"application/octet-stream":mimeType;
+                pendingSave=new PendingSave(safeName,content==null?"":content,safeMime);
+                Intent intent=new Intent(Intent.ACTION_CREATE_DOCUMENT); intent.addCategory(Intent.CATEGORY_OPENABLE);
+                intent.setType(safeMime); intent.putExtra(Intent.EXTRA_TITLE,safeName);
+                try { startActivityForResult(intent,REQUEST_SAVE_DOCUMENT); }
+                catch(ActivityNotFoundException e) { pendingSave=null; Toast.makeText(MainActivity.this,"ذخیره فایل در این دستگاه در دسترس نیست.",Toast.LENGTH_LONG).show(); }
+            });
+        }
+    }
+
+    @Override protected void onActivityResult(int requestCode,int resultCode,Intent data) {
+        super.onActivityResult(requestCode,resultCode,data);
+        if(requestCode==REQUEST_FILE_CHOOSER) {
+            if(filePathCallback!=null) { filePathCallback.onReceiveValue(WebChromeClient.FileChooserParams.parseResult(resultCode,data)); filePathCallback=null; }
+            return;
+        }
+        if(requestCode==REQUEST_SAVE_DOCUMENT) {
+            PendingSave save=pendingSave; pendingSave=null;
+            if(resultCode!=RESULT_OK||data==null||data.getData()==null||save==null) return;
+            try(OutputStream output=getContentResolver().openOutputStream(data.getData())) {
+                if(output==null) throw new IllegalStateException("Output stream unavailable");
+                output.write(save.content.getBytes(StandardCharsets.UTF_8)); output.flush();
+                Toast.makeText(this,"فایل با موفقیت ذخیره شد.",Toast.LENGTH_LONG).show();
+            } catch(Exception e) { Toast.makeText(this,"ذخیره فایل ناموفق بود؛ دوباره تلاش کن.",Toast.LENGTH_LONG).show(); }
+        }
+    }
+
+    @Override protected void onSaveInstanceState(Bundle outState) {
+        if(webView!=null) webView.saveState(outState); super.onSaveInstanceState(outState);
+    }
+
+    @Override public void onBackPressed() {
+        if(webView!=null&&webView.canGoBack()) { webView.goBack(); return; }
+        new AlertDialog.Builder(this).setMessage("از مسیر مطالعه خارج می‌شوی؟")
+                .setPositiveButton("خروج",(d,w)->finish()).setNegativeButton("ماندن",(d,w)->d.dismiss()).show();
+    }
+
+    @Override protected void onDestroy() {
+        if(filePathCallback!=null) { filePathCallback.onReceiveValue(null); filePathCallback=null; }
+        if(webView!=null) { webView.destroy(); webView=null; }
+        super.onDestroy();
+    }
+}

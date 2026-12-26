@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">مسیر مطالعه</string>
+    <string name="focus_guard_service_name">مسیر مطالعه – نگهبان تمرکز</string>
+    <string name="focus_guard_service_description">در حالت تمرکز، فقط نام بستهٔ برنامهٔ جلوی صفحه را بررسی می‌کند تا برنامه‌های انتخاب‌نشده را ببندد. محتوای پنجره یا ورودی‌ها خوانده نمی‌شوند.</string>
+</resources>

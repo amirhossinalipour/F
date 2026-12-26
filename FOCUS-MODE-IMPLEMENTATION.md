@@ -1,21 +1,16 @@
-# حالت تمرکز — نسخه 2026-12-25-02
+# Focus Mode — Android implementation
 
-## رفتار
-- انتخاب حالت عادی یا حالت تمرکز در فرم «شروع پارت جدید».
-- انتخاب برنامه‌های دارای آیکون لانچر از فهرست محلی گوشی، پس از افشای واضح و تأیید صریح کاربر.
-- برنامه‌های ضروری (پیام‌رسان پیش‌فرض، تلفن، دوربین، ساعت، تنظیمات، صفحهٔ خانه و اجزای ضروری سیستم) مجاز می‌مانند.
-- هدف مطالعه از ۵ دقیقه تا ۳ ساعت قابل انتخاب است؛ تکمیل هدف، به‌تنهایی، نگهبان را خاموش نمی‌کند.
-- حداکثر سه مجوز موقت در هر پارت و حداکثر ۶۰ دقیقه برای هر مجوز؛ هر مجوز فقط برای همان برنامه است.
-- توقف کرنومتر، نگهبان را متوقف نمی‌کند. ثبت موفق پارت یا لغو صریح آن، نگهبان را پایان می‌دهد.
+- The setup screen offers Normal and Focus modes for timed study sessions.
+- Focus mode is available only in the native Android APK; browser/PWA versions cannot monitor other apps.
+- The user chooses launcher-visible apps to keep available. Unselected third-party apps are sent back to Home when their window opens.
+- Essential Android surfaces and default handlers for Home, Phone, SMS, Camera, Alarms, and Settings remain available.
+- The optional Accessibility service reads only the event package name. It does not retrieve window content, text, messages, notifications, passwords, or keystrokes (canRetrieveWindowContent=false).
+- The allowlist is stored locally in Android SharedPreferences. It is not uploaded to the website or a server.
+- The focus target is 5–180 minutes. Reaching the target does not stop the guard; a successfully saved study session or explicit cancellation does.
+- Closing the finish form leaves the timer paused and the focus guard active, so the session can be completed later.
+- This is a voluntary focus aid, not a security lock. The user can disable Accessibility in Android Settings or uninstall the app at any time.
+- The app list uses launcher intent visibility and does not request QUERY_ALL_PACKAGES.
 
-## مرزهای فنی و حریم خصوصی
-- اجرای محدودسازی واقعی فقط در APK بومی Android ممکن است؛ GitHub Pages یا PWA در مرورگر نمی‌تواند برنامه‌های دیگر را محدود کند.
-- سرویس Accessibility فقط رویداد تغییر پنجره و نام بستهٔ برنامهٔ جلوی صفحه را دریافت می‌کند. `canRetrieveWindowContent=false` است؛ متن پنجره، اعلان‌ها، پیام‌ها، گذرواژه‌ها و ورودی‌ها خوانده یا ذخیره نمی‌شوند.
-- نام بسته‌های انتخابی فقط در SharedPreferences محلی همین برنامه نگهداری می‌شوند و به وب‌سایت یا سرور ارسال نمی‌شوند.
-- این یک کمک‌ابزار اختیاری تمرکز است، نه قفل امنیتی. کاربر هر زمان می‌تواند سرویس را در تنظیمات Android خاموش کند؛ هیچ تلاشی برای جلوگیری از خاموش‌کردن سرویس، حذف برنامه، یا دورزدن کنترل‌های سیستم انجام نمی‌شود.
-- انتشار در Google Play نیازمند بررسی و اعلام استفاده از Accessibility API، افشای داخل برنامه و رضایت صریح است؛ تأیید فروشگاه تضمین‌شده نیست.
+## Build
 
-## ساخت
-- پروژه با Gradle 8.13 و Android Gradle Plugin 8.13.2 تنظیم شده است.
-- گردش‌کار دستی GitHub Actions در `.github/workflows/build-apk.yml` فایل `app-debug.apk` را می‌سازد و به‌صورت Artifact ارائه می‌کند.
-- در این محیط ساخت محلی APK انجام نشده است؛ دسترسی شبکه برای دریافت Gradle و Android SDK فراهم نبود.
+Run the **Build Android APK** workflow manually from GitHub Actions. The resulting app-debug.apk is uploaded as the masir-motalehe-android-debug-apk artifact.
