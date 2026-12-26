@@ -269,7 +269,7 @@ public class MainActivity extends Activity {
                     String pkg=requested.optString(i,"");
                     if(pkg.matches("[A-Za-z0-9._]+") && installed.contains(pkg) && !isEssentialPackage(pkg)) allowed.add(pkg);
                 }
-                if(allowed.isEmpty()) return false;
+                // An empty allowlist is valid: every user app will require a temporary exception.
                 focusPrefs().edit().putStringSet(PREF_ALLOWED,allowed).putBoolean(PREF_ACTIVE,true)
                     .putLong("session_remaining_ms",durationMs).putLong("session_updated_at",System.currentTimeMillis())
                     .putBoolean("session_paused",false).putString("app_attempts_json","{}")
