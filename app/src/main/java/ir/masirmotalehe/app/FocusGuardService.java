@@ -1,6 +1,7 @@
 package ir.masirmotalehe.app;
 
 import android.accessibilityservice.AccessibilityService;
+import android.content.ComponentName;
 import android.content.Intent;
 import android.content.SharedPreferences;
 import android.content.pm.PackageManager;
@@ -36,7 +37,7 @@ public class FocusGuardService extends AccessibilityService {
     }
 
     private boolean isAllowed(String pkg,Set<String> selected) {
-        if(pkg.equals(getPackageName()) || pkg.equals("android") || pkg.equals("com.android.systemui")) return true;
+        if(pkg.equals(getPackageName()) || pkg.equals("android") || pkg.equals("com.android.systemui") || isDefaultInputMethod(pkg)) return true;
         Intent home=new Intent(Intent.ACTION_MAIN); home.addCategory(Intent.CATEGORY_HOME);
         Intent dial=new Intent(Intent.ACTION_DIAL);
         Intent sms=new Intent(Intent.ACTION_SENDTO,Uri.parse("smsto:"));
@@ -45,8 +46,14 @@ public class FocusGuardService extends AccessibilityService {
         Intent settings=new Intent(Settings.ACTION_SETTINGS);
         if(isHandler(pkg,home)||isHandler(pkg,dial)||isHandler(pkg,sms)||isHandler(pkg,camera)||isHandler(pkg,alarms)||isHandler(pkg,settings)) return true;
         try { getPackageManager().getApplicationInfo(pkg,0); }
-        catch(PackageManager.NameNotFoundException ignored) { return true; }
+        catch(PackageManager.NameNotFoundException ignored) { return false; }
         return selected!=null && selected.contains(pkg);
+    }
+
+    private boolean isDefaultInputMethod(String pkg) {
+        String current=Settings.Secure.getString(getContentResolver(),Settings.Secure.DEFAULT_INPUT_METHOD);
+        ComponentName component=current==null?null:ComponentName.unflattenFromString(current);
+        return component!=null && pkg.equals(component.getPackageName());
     }
 
     private boolean isHandler(String pkg,Intent intent) {
