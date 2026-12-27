@@ -186,21 +186,34 @@ public class MainActivity extends Activity {
         return result;
     }
 
-    private List<ApplicationInfo> focusVisibleApplications() {
+    /**
+     * Returns only installed apps that have a real launcher entry and a declared icon.
+     * This intentionally excludes background-only packages and apps without a launcher icon.
+     */
+    private List<ResolveInfo> focusLaunchableActivities() {
         PackageManager pm=getPackageManager();
-        Set<String> launcherPackages=new java.util.HashSet<>();
-        for(ResolveInfo info:launchableActivities()) {
-            if(info.activityInfo!=null) launcherPackages.add(info.activityInfo.packageName);
+        Intent intent=new Intent(Intent.ACTION_MAIN);
+        intent.addCategory(Intent.CATEGORY_LAUNCHER);
+        List<ResolveInfo> resolved=pm.queryIntentActivities(intent,0);
+        Map<String,ResolveInfo> unique=new LinkedHashMap<>();
+        for(ResolveInfo info:resolved) {
+            if(info==null || info.activityInfo==null) continue;
+            String pkg=info.activityInfo.packageName;
+            if(pkg==null || pkg.isEmpty() || getPackageName().equals(pkg)) continue;
+
+            // ResolveInfo#getIconResource returns 0 when neither the launcher activity
+            // nor its application declares an icon. Do not list the generic fallback icon.
+            if(info.getIconResource()==0) continue;
+            try {
+                Drawable icon=info.loadIcon(pm);
+                if(icon==null) continue;
+            } catch(Exception ignored) {
+                continue;
+            }
+            unique.putIfAbsent(pkg,info);
         }
-        Map<String,ApplicationInfo> unique=new LinkedHashMap<>();
-        for(ApplicationInfo info:pm.getInstalledApplications(PackageManager.GET_META_DATA)) {
-            if(info==null || info.packageName==null || getPackageName().equals(info.packageName)) continue;
-            boolean userInstalled=(info.flags & ApplicationInfo.FLAG_SYSTEM)==0 ||
-                    (info.flags & ApplicationInfo.FLAG_UPDATED_SYSTEM_APP)!=0;
-            if(userInstalled || launcherPackages.contains(info.packageName)) unique.put(info.packageName,info);
-        }
-        List<ApplicationInfo> result=new ArrayList<>(unique.values());
-        Collections.sort(result,Comparator.comparing(x->String.valueOf(pm.getApplicationLabel(x)).toLowerCase()));
+        List<ResolveInfo> result=new ArrayList<>(unique.values());
+        Collections.sort(result,Comparator.comparing(x->String.valueOf(x.loadLabel(pm)).toLowerCase()));
         return result;
     }
 
@@ -230,13 +243,16 @@ public class MainActivity extends Activity {
         @JavascriptInterface public String getLaunchableAppsJson() {
             JSONArray array=new JSONArray();
             PackageManager pm=getPackageManager();
-            for(ApplicationInfo info:focusVisibleApplications()) {
+            for(ResolveInfo info:focusLaunchableActivities()) {
                 try {
+                    ActivityInfo activity=info.activityInfo;
+                    ApplicationInfo app=activity.applicationInfo;
+                    Drawable appIcon=info.loadIcon(pm);
                     JSONObject item=new JSONObject();
-                    item.put("packageName",info.packageName);
-                    item.put("label",String.valueOf(pm.getApplicationLabel(info)));
-                    item.put("iconDataUri",iconDataUri(pm.getApplicationIcon(info)));
-                    item.put("isSystemApp",(info.flags & ApplicationInfo.FLAG_SYSTEM)!=0);
+                    item.put("packageName",activity.packageName);
+                    item.put("label",String.valueOf(info.loadLabel(pm)));
+                    item.put("iconDataUri",iconDataUri(appIcon));
+                    item.put("isSystemApp",app!=null && (app.flags & ApplicationInfo.FLAG_SYSTEM)!=0);
                     array.put(item);
                 } catch(Exception ignored) { }
             }
@@ -268,7 +284,10 @@ public class MainActivity extends Activity {
             try {
                 JSONArray requested=new JSONArray(packagesJson);
                 Set<String> installed=new java.util.HashSet<>();
-                for(ApplicationInfo info:focusVisibleApplications()) if(info.packageName!=null) installed.add(info.packageName);
+                for(ResolveInfo info:focusLaunchableActivities()) {
+                    if(info.activityInfo!=null && info.activityInfo.packageName!=null)
+                        installed.add(info.activityInfo.packageName);
+                }
                 java.util.HashSet<String> allowed=new java.util.HashSet<>();
                 for(int i=0;i<requested.length();i++) {
                     String pkg=requested.optString(i,"");
