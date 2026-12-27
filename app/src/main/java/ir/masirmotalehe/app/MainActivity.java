@@ -54,6 +54,8 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
 
 public class MainActivity extends Activity {
     private static final int REQUEST_FILE_CHOOSER = 4101;
@@ -64,6 +66,8 @@ public class MainActivity extends Activity {
     private static final String PREF_ALLOWED = "allowed_packages";
 
     private WebView webView;
+    private final ExecutorService focusAppsExecutor=Executors.newSingleThreadExecutor();
+    private volatile String focusAppsJsonCache;
     private ValueCallback<Uri[]> filePathCallback;
     private PendingSave pendingSave;
     private WebViewAssetLoader assetLoader;
@@ -242,6 +246,22 @@ public class MainActivity extends Activity {
         @JavascriptInterface public boolean isFocusModeSupported() { return true; }
 
         @JavascriptInterface public String getLaunchableAppsJson() {
+            // Compatibility API: never enumerate packages or encode icons on the UI thread.
+            String cached=focusAppsJsonCache;
+            return cached==null?"[]":cached;
+        }
+
+        @JavascriptInterface public void requestLaunchableApps() {
+            String cached=focusAppsJsonCache;
+            if(cached!=null) { deliverFocusApps(cached); return; }
+            focusAppsExecutor.execute(() -> {
+                String result=buildLaunchableAppsJson();
+                focusAppsJsonCache=result;
+                deliverFocusApps(result);
+            });
+        }
+
+        private String buildLaunchableAppsJson() {
             JSONArray array=new JSONArray();
             PackageManager pm=getPackageManager();
             for(ResolveInfo info:focusLaunchableActivities()) {
@@ -258,6 +278,13 @@ public class MainActivity extends Activity {
                 } catch(Exception ignored) { }
             }
             return array.toString();
+        }
+
+        private void deliverFocusApps(String json) {
+            runOnUiThread(() -> {
+                if(webView==null || isFinishing()) return;
+                webView.evaluateJavascript("window.onMasirFocusAppsLoaded && window.onMasirFocusAppsLoaded("+JSONObject.quote(json)+")",null);
+            });
         }
 
         @JavascriptInterface public boolean isFocusAccessibilityEnabled() {
@@ -284,10 +311,13 @@ public class MainActivity extends Activity {
             if(!isFocusAccessibilityEnabled() || durationMs<300000L || durationMs>10800000L) return false;
             try {
                 JSONArray requested=new JSONArray(packagesJson);
+                String cached=focusAppsJsonCache;
+                if(cached==null) return false;
+                JSONArray available=new JSONArray(cached);
                 Set<String> installed=new java.util.HashSet<>();
-                for(ResolveInfo info:focusLaunchableActivities()) {
-                    if(info.activityInfo!=null && info.activityInfo.packageName!=null)
-                        installed.add(info.activityInfo.packageName);
+                for(int i=0;i<available.length();i++) {
+                    String pkg=available.optJSONObject(i)==null?"":available.optJSONObject(i).optString("packageName","");
+                    if(!pkg.isEmpty()) installed.add(pkg);
                 }
                 java.util.HashSet<String> allowed=new java.util.HashSet<>();
                 for(int i=0;i<requested.length();i++) {
@@ -373,6 +403,7 @@ public class MainActivity extends Activity {
     @Override protected void onDestroy() {
         if(filePathCallback!=null) { filePathCallback.onReceiveValue(null); filePathCallback=null; }
         if(webView!=null) { webView.destroy(); webView=null; }
+        focusAppsExecutor.shutdownNow();
         super.onDestroy();
     }
 }
