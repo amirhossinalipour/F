@@ -3189,9 +3189,7 @@ body[data-theme="light"] .subject-list>.subject-card{box-shadow:0 6px 16px rgba(
  visibility:visible!important;
 }
 
-.focus-timer-target{display:flex;flex-wrap:wrap;align-items:center;justify-content:center;gap:7px 13px;margin:12px auto 4px;padding:10px 13px;max-width:560px;border:1px solid var(--accent);border-radius:13px;background:color-mix(in srgb,var(--accent) 10%,var(--panel));font-size:11px;color:var(--text)}
-.focus-timer-target strong{color:var(--accent)}
-.focus-timer-target span{color:var(--muted)}
+
 
 
 /* Native Android focus-mode setup controls */
@@ -3246,3 +3244,16 @@ body[data-theme="light"] .subject-list>.subject-card{box-shadow:0 6px 16px rgba(
 .focus-app-note{margin:0;color:var(--muted);font-size:10px;line-height:1.8}
 .focus-app-result-count{color:var(--muted)}
 @media(max-width:390px){.focus-app-picker{padding:8px}.focus-app-option{min-height:50px;padding:7px 9px}.focus-app-icon{width:31px;height:31px;flex-basis:31px}.focus-app-icon img{width:25px;height:25px}.focus-app-list{max-height:38vh}.focus-app-heading{gap:6px}.focus-app-heading strong{width:100%}}
+
+/* Focus timer: a single primary control spans the available phone width. */
+body.timer-view-active .timer-actions.focus-mode-actions {
+  width: 100%;
+  max-width: none;
+  grid-template-columns: minmax(0, 1fr);
+  justify-items: stretch;
+}
+body.timer-view-active .timer-actions.focus-mode-actions .btn {
+  width: 100%;
+  min-height: 58px;
+  justify-content: center;
+}
