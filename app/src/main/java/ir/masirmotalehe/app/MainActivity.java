@@ -116,6 +116,11 @@ public class MainActivity extends Activity {
         webView.setHorizontalScrollBarEnabled(false);
         webView.setOverScrollMode(View.OVER_SCROLL_NEVER);
         WebSettings settings=webView.getSettings();
+        // Keep native WebView rendering aligned with the responsive website viewport.
+        settings.setUseWideViewPort(true);
+        settings.setLoadWithOverviewMode(false);
+        settings.setTextZoom(100);
+        settings.setLayoutAlgorithm(WebSettings.LayoutAlgorithm.NORMAL);
         settings.setJavaScriptEnabled(true); settings.setDomStorageEnabled(true);
         settings.setDatabaseEnabled(true); settings.setAllowFileAccess(false);
         settings.setAllowContentAccess(true); settings.setSupportZoom(false);
