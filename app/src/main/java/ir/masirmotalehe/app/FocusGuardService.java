@@ -4,7 +4,6 @@ import android.accessibilityservice.AccessibilityService;
 import android.content.ComponentName;
 import android.content.Intent;
 import android.content.SharedPreferences;
-import android.content.pm.ApplicationInfo;
 import android.content.pm.PackageManager;
 import android.content.pm.ResolveInfo;
 import android.graphics.Color;
@@ -130,11 +129,12 @@ public class FocusGuardService extends AccessibilityService {
     }
 
     private boolean isAllowed(String pkg,Set<String> selected){
+        if(pkg==null || pkg.isEmpty())return true;
         if(pkg.equals(getPackageName()) || pkg.equals("android") || pkg.equals("com.android.systemui") || isDefaultInputMethod(pkg))return true;
-        try{
-            ApplicationInfo info=getPackageManager().getApplicationInfo(pkg,0);
-            if((info.flags & ApplicationInfo.FLAG_SYSTEM)!=0)return true;
-        }catch(PackageManager.NameNotFoundException ignored){return false;}
+
+        // Only essential system handlers bypass the user's allowlist.
+        // Preinstalled/system apps such as Chrome, Google and YouTube must remain
+        // controllable when the user has not selected them.
         Intent home=new Intent(Intent.ACTION_MAIN);home.addCategory(Intent.CATEGORY_HOME);
         Intent dial=new Intent(Intent.ACTION_DIAL);
         Intent sms=new Intent(Intent.ACTION_SENDTO,Uri.parse("smsto:"));
