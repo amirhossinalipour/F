@@ -133,19 +133,24 @@ public class FocusGuardService extends AccessibilityService {
     private boolean pruneExpiredTemporaryAccess(){
         JSONObject grants=readTemporaryAccessMap();
         Iterator<String> keys=grants.keys();
+        java.util.ArrayList<String> expiredPackages=new java.util.ArrayList<>();
         long now=System.currentTimeMillis();
-        boolean changed=false;
         boolean foregroundExpired=false;
+
+        // Never mutate JSONObject while iterating over its keys. On Android this
+        // can invalidate the iterator and crash the service when several grants expire.
         while(keys.hasNext()){
             String pkg=keys.next();
             long until=grants.optLong(pkg,0L);
             if(until<=0 || now>=until){
                 if(pkg.equals(currentForegroundPackage) && until>0)foregroundExpired=true;
-                grants.remove(pkg);
-                changed=true;
+                expiredPackages.add(pkg);
             }
         }
-        if(changed)prefs().edit().putString(PREF_TEMP_ACCESS,grants.toString()).apply();
+
+        for(String pkg:expiredPackages)grants.remove(pkg);
+        if(!expiredPackages.isEmpty())
+            prefs().edit().putString(PREF_TEMP_ACCESS,grants.toString()).apply();
         return foregroundExpired;
     }
 
@@ -184,29 +189,52 @@ public class FocusGuardService extends AccessibilityService {
 
     @Override public void onAccessibilityEvent(AccessibilityEvent event){
         if(event==null)return;
-        int type=event.getEventType();
-        if(type!=AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED && type!=AccessibilityEvent.TYPE_WINDOWS_CHANGED)return;
-        SharedPreferences p=prefs();
+
+        // Window-state changes identify the newly foregrounded app. Windows-changed
+        // events are noisy (dialogs/overlays/system windows) and can make the guard
+        // mistake an overlay for an app switch.
+        if(event.getEventType()!=AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED)return;
+
         CharSequence seq=event.getPackageName();
         if(seq==null)return;
         String pkg=seq.toString();
         if(pkg.isEmpty())return;
-        currentForegroundPackage=pkg;
 
+        // Ignore the guard's own overlay and Android UI plumbing. These are not
+        // user-selected apps and must not overwrite the foreground app tracker.
+        if(pkg.equals(getPackageName()) || pkg.equals("android") ||
+                pkg.equals("com.android.systemui") || isBiometricSystemComponent(pkg))return;
+
+        currentForegroundPackage=pkg;
+        SharedPreferences p=prefs();
         if(!p.getBoolean(PREF_ACTIVE,false))return;
         if(getSessionRemainingMs(p)<=0){endFocusSession();return;}
-        if(isAllowed(pkg,p.getStringSet(PREF_ALLOWED,java.util.Collections.emptySet())))return;
 
-        // A temporary grant belongs to this package until its original deadline.
-        // Leaving and reopening the app never starts a fresh duration.
-        if(hasTemporaryAccess(pkg))return;
+        Set<String> selected=p.getStringSet(PREF_ALLOWED,java.util.Collections.emptySet());
+        if(isAllowed(pkg,selected)){
+            // If the user switched away from the blocked app while its prompt was
+            // open, dismiss the stale prompt so the allowed app can be used.
+            if(focusOverlay!=null && !pkg.equals(promptedPackage))removeOverlay();
+            return;
+        }
 
-        if(focusOverlay!=null)return;
+        // Each app owns its own absolute expiration timestamp. Switching away and
+        // back leaves the original deadline untouched.
+        if(hasTemporaryAccess(pkg)){
+            if(focusOverlay!=null && !pkg.equals(promptedPackage))removeOverlay();
+            return;
+        }
+
+        if(focusOverlay!=null && pkg.equals(promptedPackage))return;
+
         int used=getAttemptCount(pkg);
         if(used>=MAX_APP_VISITS){
             returnToStudy("سه فرصت استفاده از این برنامه تمام شده است.");
             return;
         }
+
+        // If another app's prompt is already visible, replace it with the app
+        // that is now actually in the foreground instead of ignoring this event.
         showWarning(pkg);
     }
 
@@ -520,7 +548,10 @@ public class FocusGuardService extends AccessibilityService {
         if(focusOverlay!=null && windowManager!=null){
             try{windowManager.removeView(focusOverlay);}catch(Exception ignored){}
         }
-        focusOverlay=null;remainingText=null;
+        focusOverlay=null;
+        remainingText=null;
+        promptedPackage="";
+        promptedLabel="";
     }
 
     private void grantTemporaryAccess(){
