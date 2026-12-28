@@ -328,7 +328,7 @@ public class MainActivity extends Activity {
                 focusPrefs().edit().putStringSet(PREF_ALLOWED,allowed).putBoolean(PREF_ACTIVE,true)
                     .putLong("session_remaining_ms",durationMs).putLong("session_updated_at",System.currentTimeMillis())
                     .putBoolean("session_paused",false).putString("app_attempts_json","{}")
-                    .remove("temporary_package").remove("temporary_until")
+                    .remove("temporary_access_json").remove("temporary_package").remove("temporary_until")
                     .putString("focus_subject",subject==null?"مطالعه":subject).apply();
                 return true;
             } catch(Exception e) { return false; }
@@ -343,7 +343,8 @@ public class MainActivity extends Activity {
         }
 
         @JavascriptInterface public void stopFocusGuard() {
-            focusPrefs().edit().putBoolean(PREF_ACTIVE,false).remove(PREF_ALLOWED).apply();
+            focusPrefs().edit().putBoolean(PREF_ACTIVE,false).remove(PREF_ALLOWED)
+                .remove("temporary_access_json").remove("temporary_package").remove("temporary_until").apply();
         }
 
         @JavascriptInterface public void setKeepScreenOn(final boolean enabled) {

@@ -30,6 +30,7 @@ import android.widget.Toast;
 
 import org.json.JSONObject;
 
+import java.util.Iterator;
 import java.util.Set;
 
 public class FocusGuardService extends AccessibilityService {
@@ -42,6 +43,7 @@ public class FocusGuardService extends AccessibilityService {
     private static final String PREF_ATTEMPTS="app_attempts_json";
     private static final String PREF_TEMP_PACKAGE="temporary_package";
     private static final String PREF_TEMP_UNTIL="temporary_until";
+    private static final String PREF_TEMP_ACCESS="temporary_access_json";
     private static final String PREF_SUBJECT="focus_subject";
     private static final int MAX_APP_VISITS=3;
     private static final long MIN_APP_USE_MS=5L*60L*1000L;
@@ -55,6 +57,7 @@ public class FocusGuardService extends AccessibilityService {
     private String promptedLabel="";
     private int selectedUseMinutes=15;
     private boolean returningToStudy=false;
+    private String currentForegroundPackage="";
     private Typeface appTypeface;
     private Typeface appBoldTypeface;
 
@@ -65,10 +68,7 @@ public class FocusGuardService extends AccessibilityService {
             long remaining=getSessionRemainingMs(p);
             if(remaining<=0){endFocusSession();return;}
             if(remainingText!=null)remainingText.setText("زمان باقی‌ماندهٔ پارت: "+formatTime(remaining));
-            String temp=p.getString(PREF_TEMP_PACKAGE,"");
-            long tempUntil=p.getLong(PREF_TEMP_UNTIL,0L);
-            if(!temp.isEmpty() && tempUntil>0 && System.currentTimeMillis()>=tempUntil){
-                prefs().edit().remove(PREF_TEMP_PACKAGE).remove(PREF_TEMP_UNTIL).apply();
+            if(pruneExpiredTemporaryAccess()){
                 returnToStudy("زمان استفاده از برنامه تمام شد.");
                 return;
             }
@@ -85,6 +85,76 @@ public class FocusGuardService extends AccessibilityService {
     }
 
     private SharedPreferences prefs(){return getSharedPreferences(PREFS,MODE_PRIVATE);}
+
+    private JSONObject readTemporaryAccessMap(){
+        SharedPreferences p=prefs();
+        JSONObject grants;
+        try{grants=new JSONObject(p.getString(PREF_TEMP_ACCESS,"{}"));}
+        catch(Exception ignored){grants=new JSONObject();}
+
+        // Migrate the previous single-app grant without resetting its expiration.
+        String legacyPackage=p.getString(PREF_TEMP_PACKAGE,"");
+        long legacyUntil=p.getLong(PREF_TEMP_UNTIL,0L);
+        if(!legacyPackage.isEmpty() && legacyUntil>0){
+            try{
+                if(!grants.has(legacyPackage))grants.put(legacyPackage,legacyUntil);
+            }catch(Exception ignored){}
+            p.edit().putString(PREF_TEMP_ACCESS,grants.toString())
+                .remove(PREF_TEMP_PACKAGE).remove(PREF_TEMP_UNTIL).apply();
+        }
+        return grants;
+    }
+
+    private long getTemporaryAccessUntil(String pkg){
+        return readTemporaryAccessMap().optLong(pkg,0L);
+    }
+
+    private void saveTemporaryAccess(String pkg,long until){
+        if(pkg==null || pkg.isEmpty())return;
+        JSONObject grants=readTemporaryAccessMap();
+        try{
+            grants.put(pkg,until);
+            prefs().edit().putString(PREF_TEMP_ACCESS,grants.toString()).apply();
+        }catch(Exception ignored){}
+    }
+
+    private void removeTemporaryAccess(String pkg){
+        if(pkg==null || pkg.isEmpty())return;
+        JSONObject grants=readTemporaryAccessMap();
+        grants.remove(pkg);
+        prefs().edit().putString(PREF_TEMP_ACCESS,grants.toString()).apply();
+    }
+
+    /**
+     * Remove expired grants. Only redirect when the app whose grant expired
+     * is still the foreground app; other expired grants are silently discarded
+     * and will be checked again if the user opens those apps later.
+     */
+    private boolean pruneExpiredTemporaryAccess(){
+        JSONObject grants=readTemporaryAccessMap();
+        Iterator<String> keys=grants.keys();
+        long now=System.currentTimeMillis();
+        boolean changed=false;
+        boolean foregroundExpired=false;
+        while(keys.hasNext()){
+            String pkg=keys.next();
+            long until=grants.optLong(pkg,0L);
+            if(until<=0 || now>=until){
+                if(pkg.equals(currentForegroundPackage) && until>0)foregroundExpired=true;
+                grants.remove(pkg);
+                changed=true;
+            }
+        }
+        if(changed)prefs().edit().putString(PREF_TEMP_ACCESS,grants.toString()).apply();
+        return foregroundExpired;
+    }
+
+    private boolean hasTemporaryAccess(String pkg){
+        long until=getTemporaryAccessUntil(pkg);
+        if(until>System.currentTimeMillis())return true;
+        if(until>0)removeTemporaryAccess(pkg);
+        return false;
+    }
 
     private void loadAppTypeface(){
         if(appTypeface!=null)return;
@@ -117,21 +187,19 @@ public class FocusGuardService extends AccessibilityService {
         int type=event.getEventType();
         if(type!=AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED && type!=AccessibilityEvent.TYPE_WINDOWS_CHANGED)return;
         SharedPreferences p=prefs();
-        if(!p.getBoolean(PREF_ACTIVE,false))return;
-        if(getSessionRemainingMs(p)<=0){endFocusSession();return;}
         CharSequence seq=event.getPackageName();
         if(seq==null)return;
         String pkg=seq.toString();
-        if(pkg.isEmpty() || isAllowed(pkg,p.getStringSet(PREF_ALLOWED,java.util.Collections.emptySet())))return;
+        if(pkg.isEmpty())return;
+        currentForegroundPackage=pkg;
 
-        String temporary=p.getString(PREF_TEMP_PACKAGE,"");
-        long temporaryUntil=p.getLong(PREF_TEMP_UNTIL,0L);
-        if(pkg.equals(temporary) && temporaryUntil>System.currentTimeMillis())return;
-        if(pkg.equals(temporary) && temporaryUntil>0){
-            p.edit().remove(PREF_TEMP_PACKAGE).remove(PREF_TEMP_UNTIL).apply();
-            returnToStudy("زمان استفاده از برنامه تمام شد.");
-            return;
-        }
+        if(!p.getBoolean(PREF_ACTIVE,false))return;
+        if(getSessionRemainingMs(p)<=0){endFocusSession();return;}
+        if(isAllowed(pkg,p.getStringSet(PREF_ALLOWED,java.util.Collections.emptySet())))return;
+
+        // A temporary grant belongs to this package until its original deadline.
+        // Leaving and reopening the app never starts a fresh duration.
+        if(hasTemporaryAccess(pkg))return;
 
         if(focusOverlay!=null)return;
         int used=getAttemptCount(pkg);
@@ -449,7 +517,7 @@ public class FocusGuardService extends AccessibilityService {
         if(used>=MAX_APP_VISITS){returnToStudy("سه فرصت استفاده از این برنامه تمام شده است.");return;}
         long until=System.currentTimeMillis()+selectedUseMinutes*60L*1000L;
         saveAttemptCount(promptedPackage,used+1);
-        p.edit().putString(PREF_TEMP_PACKAGE,promptedPackage).putLong(PREF_TEMP_UNTIL,until).apply();
+        saveTemporaryAccess(promptedPackage,until);
         removeOverlay();
         Toast.makeText(this,"زمان استفاده: "+selectedUseMinutes+" دقیقه",Toast.LENGTH_SHORT).show();
     }
@@ -457,8 +525,9 @@ public class FocusGuardService extends AccessibilityService {
     private void returnToStudy(String message){
         if(returningToStudy)return;
         returningToStudy=true;
+        // Keep all still-valid per-app grants when returning to the study app.
+        // A different blocked app or a manual app switch must not revoke them.
         removeOverlay();
-        prefs().edit().remove(PREF_TEMP_PACKAGE).remove(PREF_TEMP_UNTIL).apply();
         try{
             Intent intent=new Intent(this,MainActivity.class);
             intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK|Intent.FLAG_ACTIVITY_CLEAR_TOP|Intent.FLAG_ACTIVITY_SINGLE_TOP);
@@ -471,7 +540,8 @@ public class FocusGuardService extends AccessibilityService {
 
     private void endFocusSession(){
         removeOverlay();
-        prefs().edit().putBoolean(PREF_ACTIVE,false).remove(PREF_TEMP_PACKAGE).remove(PREF_TEMP_UNTIL).apply();
+        prefs().edit().putBoolean(PREF_ACTIVE,false)
+            .remove(PREF_TEMP_ACCESS).remove(PREF_TEMP_PACKAGE).remove(PREF_TEMP_UNTIL).apply();
         returnToStudy("زمان پارت تمرکز به پایان رسید.");
     }
 
