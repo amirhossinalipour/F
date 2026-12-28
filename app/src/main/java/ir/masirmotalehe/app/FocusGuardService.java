@@ -55,6 +55,8 @@ public class FocusGuardService extends AccessibilityService {
     private String promptedLabel="";
     private int selectedUseMinutes=15;
     private boolean returningToStudy=false;
+    private Typeface appTypeface;
+    private Typeface appBoldTypeface;
 
     private final Runnable ticker=new Runnable(){
         @Override public void run(){
@@ -76,12 +78,24 @@ public class FocusGuardService extends AccessibilityService {
 
     @Override public void onServiceConnected(){
         super.onServiceConnected();
+        loadAppTypeface();
         windowManager=(WindowManager)getSystemService(WINDOW_SERVICE);
         handler.removeCallbacks(ticker);
         handler.post(ticker);
     }
 
     private SharedPreferences prefs(){return getSharedPreferences(PREFS,MODE_PRIVATE);}
+
+    private void loadAppTypeface(){
+        if(appTypeface!=null)return;
+        try{
+            appTypeface=Typeface.createFromAsset(getAssets(),"fonts/Vazirmatn[wght].ttf");
+            appBoldTypeface=Typeface.create(appTypeface,Typeface.BOLD);
+        }catch(Exception ignored){
+            appTypeface=Typeface.create("sans-serif",Typeface.NORMAL);
+            appBoldTypeface=Typeface.create("sans-serif",Typeface.BOLD);
+        }
+    }
 
     private long getSessionRemainingMs(SharedPreferences p){
         long remaining=Math.max(0L,p.getLong(PREF_REMAINING,0L));
@@ -182,57 +196,139 @@ public class FocusGuardService extends AccessibilityService {
     }
 
     private TextView text(String value,float size,int color,boolean bold){
+        if(appTypeface==null)loadAppTypeface();
         TextView t=new TextView(this);t.setText(value);t.setTextColor(color);
         t.setTextSize(TypedValue.COMPLEX_UNIT_SP,size);t.setGravity(Gravity.CENTER);
         t.setTextDirection(View.TEXT_DIRECTION_RTL);t.setLayoutDirection(View.LAYOUT_DIRECTION_RTL);
-        if(bold)t.setTypeface(Typeface.DEFAULT,Typeface.BOLD);
+        t.setTypeface(bold?appBoldTypeface:appTypeface);
         t.setPadding(dp(6),dp(5),dp(6),dp(5));return t;
     }
 
     private Button button(String label,int fill,int foreground){
+        if(appTypeface==null)loadAppTypeface();
         Button b=new Button(this);b.setText(label);b.setTextColor(foreground);b.setAllCaps(false);
-        b.setTextSize(TypedValue.COMPLEX_UNIT_SP,14);b.setTypeface(Typeface.DEFAULT,Typeface.BOLD);
-        b.setBackground(rounded(fill,0x334E5A80));b.setMinHeight(dp(48));b.setPadding(dp(12),dp(8),dp(12),dp(8));
-        return b;
+        b.setTextSize(TypedValue.COMPLEX_UNIT_SP,14);b.setTypeface(appBoldTypeface);
+        b.setBackground(new android.graphics.drawable.RippleDrawable(
+                android.content.res.ColorStateList.valueOf(0x33FFFFFF),
+                rounded(fill,foreground==Color.WHITE?0x66515E82:0x88E59A55),null));
+        b.setMinHeight(dp(52));b.setPadding(dp(16),dp(10),dp(16),dp(10));
+        b.setElevation(dp(2));return b;
     }
 
     private LinearLayout createCard(){
         LinearLayout card=new LinearLayout(this);card.setOrientation(LinearLayout.VERTICAL);
-        card.setGravity(Gravity.CENTER_HORIZONTAL);card.setPadding(dp(22),dp(22),dp(22),dp(22));
-        card.setBackground(rounded(0xFF1B2446,0xFF46547D));
+        card.setGravity(Gravity.CENTER_HORIZONTAL);card.setPadding(dp(22),dp(23),dp(22),dp(22));
+        GradientDrawable background=new GradientDrawable(GradientDrawable.Orientation.TL_BR,
+                new int[]{0xFF222D50,0xFF151D3A,0xFF11182F});
+        background.setCornerRadius(dp(25));
+        background.setStroke(dp(1),0x88E59A55);
+        card.setBackground(background);
+        card.setElevation(dp(18));
         card.setLayoutDirection(View.LAYOUT_DIRECTION_RTL);
         return card;
     }
 
     private void addGap(LinearLayout parent,int height){View gap=new View(this);parent.addView(gap,new LinearLayout.LayoutParams(1,dp(height)));}
 
+    private LinearLayout brandHeader(){
+        LinearLayout header=new LinearLayout(this);
+        header.setOrientation(LinearLayout.HORIZONTAL);
+        header.setGravity(Gravity.CENTER_VERTICAL);
+        header.setLayoutDirection(View.LAYOUT_DIRECTION_RTL);
+
+        TextView mark=text("◉",19,0xFFFFC477,true);
+        mark.setBackground(rounded(0x33E59A55,0x88E59A55));
+        LinearLayout.LayoutParams markLp=new LinearLayout.LayoutParams(dp(43),dp(43));
+        markLp.setMargins(0,0,0,0);
+        header.addView(mark,markLp);
+
+        LinearLayout copy=new LinearLayout(this);
+        copy.setOrientation(LinearLayout.VERTICAL);
+        copy.setGravity(Gravity.CENTER_VERTICAL);
+        copy.setPadding(dp(10),0,0,0);
+        TextView brand=text("مسیر مطالعه",15,Color.WHITE,true);
+        brand.setGravity(Gravity.RIGHT|Gravity.CENTER_VERTICAL);
+        TextView subtitle=text("نگهبان تمرکز",11,0xFFFFBD73,true);
+        subtitle.setGravity(Gravity.RIGHT|Gravity.CENTER_VERTICAL);
+        copy.addView(brand,new LinearLayout.LayoutParams(-1,-2));
+        copy.addView(subtitle,new LinearLayout.LayoutParams(-1,-2));
+        header.addView(copy,new LinearLayout.LayoutParams(0,-2,1f));
+        return header;
+    }
+
+    private TextView infoPill(String label,int foreground,int background,int stroke){
+        TextView pill=text(label,11,foreground,true);
+        pill.setBackground(rounded(background,stroke));
+        pill.setPadding(dp(12),dp(7),dp(12),dp(7));
+        return pill;
+    }
+
+    private View accentDivider(){
+        View line=new View(this);
+        GradientDrawable shade=new GradientDrawable(GradientDrawable.Orientation.LEFT_RIGHT,
+                new int[]{0x00E59A55,0xAAE59A55,0x00E59A55});
+        shade.setCornerRadius(dp(2));
+        line.setBackground(shade);
+        return line;
+    }
+
     private void showWarning(String pkg){
         if(focusOverlay!=null)return;
         promptedPackage=pkg;promptedLabel=getAppLabel(pkg);
         selectedUseMinutes=15;
+
         LinearLayout card=createCard();
-        card.addView(text("مسیر مطالعه",13,0xFFE7AE74,true),new LinearLayout.LayoutParams(-1,-2));
-        addGap(card,8);
-        card.addView(text("مطالعه‌ات هنوز ادامه دارد",23,Color.WHITE,true),new LinearLayout.LayoutParams(-1,-2));
+        card.addView(brandHeader(),new LinearLayout.LayoutParams(-1,-2));
+        addGap(card,16);
+        card.addView(accentDivider(),new LinearLayout.LayoutParams(-1,dp(1)));
+        addGap(card,15);
+        card.addView(infoPill("●  پارت مطالعه فعال است",0xFFFFC477,0x333E3451,0x668A633F),
+                new LinearLayout.LayoutParams(-2,-2));
+        addGap(card,10);
+        card.addView(text("مطالعه‌ات هنوز ادامه دارد",22,Color.WHITE,true),
+                new LinearLayout.LayoutParams(-1,-2));
+
         String subject=prefs().getString(PREF_SUBJECT,"مطالعه");
-        addGap(card,8);
-        card.addView(text("پارت «"+subject+"» هنوز در جریانه.",15,0xFFD8DEEF,false),new LinearLayout.LayoutParams(-1,-2));
-        TextView remaining=text("زمان باقی‌ماندهٔ پارت: "+formatTime(getSessionRemainingMs(prefs())),14,0xFFE7AE74,true);
-        remainingText=remaining;
-        addGap(card,6);
-        card.addView(remaining,new LinearLayout.LayoutParams(-1,-2));
-        addGap(card,14);
-        card.addView(text("می‌خواهی از «"+promptedLabel+"» استفاده کنی؟",17,Color.WHITE,true),new LinearLayout.LayoutParams(-1,-2));
         addGap(card,4);
+        card.addView(text("پارت «"+subject+"» هنوز در جریانه.",14,0xFFD1D9EF,false),
+                new LinearLayout.LayoutParams(-1,-2));
+        addGap(card,13);
+
+        TextView appPrompt=text("برای استفاده از «"+promptedLabel+"» به زمان موقت نیاز داری؟",15,0xFFF4F1EA,true);
+        card.addView(appPrompt,new LinearLayout.LayoutParams(-1,-2));
+        addGap(card,13);
+
+        remainingText=text("زمان باقی‌ماندهٔ پارت  "+formatTime(getSessionRemainingMs(prefs())),14,0xFFFFC477,true);
+        remainingText.setBackground(rounded(0x33404D74,0x665B6990));
+        remainingText.setPadding(dp(13),dp(12),dp(13),dp(12));
+        card.addView(remainingText,new LinearLayout.LayoutParams(-1,-2));
+
+        addGap(card,10);
         int used=getAttemptCount(pkg);
-        card.addView(text("فرصت‌های باقی‌مانده: "+(MAX_APP_VISITS-used)+" از ۳",13,0xFFB8C2DC,false),new LinearLayout.LayoutParams(-1,-2));
-        addGap(card,18);
-        LinearLayout actions=new LinearLayout(this);actions.setOrientation(LinearLayout.HORIZONTAL);actions.setLayoutDirection(View.LAYOUT_DIRECTION_RTL);
-        Button yes=button("بله، لازمه",0xFFE7AE74,0xFF17203C);
-        Button no=button("خیر، برگشت به مطالعه",0xFF293557,Color.WHITE);
-        LinearLayout.LayoutParams actionLp=new LinearLayout.LayoutParams(0,-2,1f);actionLp.setMargins(dp(4),0,dp(4),0);
-        actions.addView(yes,actionLp);actions.addView(no,new LinearLayout.LayoutParams(0,-2,1f));
+        LinearLayout chanceRow=new LinearLayout(this);
+        chanceRow.setOrientation(LinearLayout.HORIZONTAL);
+        chanceRow.setGravity(Gravity.CENTER_VERTICAL);
+        chanceRow.setLayoutDirection(View.LAYOUT_DIRECTION_RTL);
+        TextView chanceLabel=text("فرصت‌های باقی‌مانده",12,0xFFB9C4DE,false);
+        chanceLabel.setGravity(Gravity.RIGHT|Gravity.CENTER_VERTICAL);
+        TextView chanceValue=text((MAX_APP_VISITS-used)+" از ۳",12,0xFFFFC477,true);
+        chanceValue.setGravity(Gravity.LEFT|Gravity.CENTER_VERTICAL);
+        chanceRow.addView(chanceLabel,new LinearLayout.LayoutParams(0,-2,1f));
+        chanceRow.addView(chanceValue,new LinearLayout.LayoutParams(-2,-2));
+        card.addView(chanceRow,new LinearLayout.LayoutParams(-1,-2));
+
+        addGap(card,17);
+        LinearLayout actions=new LinearLayout(this);
+        actions.setOrientation(LinearLayout.VERTICAL);
+        actions.setLayoutDirection(View.LAYOUT_DIRECTION_RTL);
+        Button no=button("نه، بازگشت به مطالعه",0xFFE59A55,0xFF17203C);
+        Button yes=button("بله، به این برنامه نیاز دارم",0xFF2A3658,Color.WHITE);
+        actions.addView(no,new LinearLayout.LayoutParams(-1,-2));
+        LinearLayout.LayoutParams yesLp=new LinearLayout.LayoutParams(-1,-2);
+        yesLp.topMargin=dp(8);
+        actions.addView(yes,yesLp);
         card.addView(actions,new LinearLayout.LayoutParams(-1,-2));
+
         yes.setOnClickListener(v->showDurationPicker());
         no.setOnClickListener(v->returnToStudy("به مسیر مطالعه برگشتی."));
         showOverlay(card);
@@ -241,32 +337,59 @@ public class FocusGuardService extends AccessibilityService {
     private void showDurationPicker(){
         if(focusOverlay==null)return;
         LinearLayout card=createCard();
-        card.addView(text("مدت استفاده از برنامه",21,Color.WHITE,true),new LinearLayout.LayoutParams(-1,-2));
-        addGap(card,8);
-        card.addView(text("برای «"+promptedLabel+"» چند دقیقه زمان لازم داری؟",14,0xFFD8DEEF,false),new LinearLayout.LayoutParams(-1,-2));
-        addGap(card,8);
-        TextView value=text("۱۵ دقیقه",24,0xFFE7AE74,true);
+        card.addView(brandHeader(),new LinearLayout.LayoutParams(-1,-2));
+        addGap(card,16);
+        card.addView(accentDivider(),new LinearLayout.LayoutParams(-1,dp(1)));
+        addGap(card,15);
+        card.addView(infoPill("اجازهٔ موقت",0xFFFFC477,0x333E3451,0x668A633F),
+                new LinearLayout.LayoutParams(-2,-2));
+        addGap(card,10);
+        card.addView(text("چقدر زمان نیاز داری؟",21,Color.WHITE,true),
+                new LinearLayout.LayoutParams(-1,-2));
+        addGap(card,4);
+        card.addView(text("برای استفاده از «"+promptedLabel+"» یک بازهٔ محدود انتخاب کن.",13,0xFFD1D9EF,false),
+                new LinearLayout.LayoutParams(-1,-2));
+        addGap(card,15);
+
+        TextView value=text(selectedUseMinutes+" دقیقه",29,0xFFFFC477,true);
+        value.setBackground(rounded(0x33404D74,0x665B6990));
+        value.setPadding(dp(14),dp(10),dp(14),dp(10));
         card.addView(value,new LinearLayout.LayoutParams(-1,-2));
+
         SeekBar seek=new SeekBar(this);
-        seek.setMax(55);seek.setProgress(10);
+        seek.setMax(55);seek.setProgress(selectedUseMinutes-5);
+        seek.setPadding(dp(3),dp(10),dp(3),dp(10));
         if(android.os.Build.VERSION.SDK_INT>=21){
-            seek.setProgressTintList(android.content.res.ColorStateList.valueOf(0xFFE7AE74));
-            seek.setThumbTintList(android.content.res.ColorStateList.valueOf(0xFFE7AE74));
+            seek.setProgressTintList(android.content.res.ColorStateList.valueOf(0xFFE59A55));
+            seek.setThumbTintList(android.content.res.ColorStateList.valueOf(0xFFFFC477));
+            seek.setProgressBackgroundTintList(android.content.res.ColorStateList.valueOf(0x66515E82));
         }
-        card.addView(seek,new LinearLayout.LayoutParams(-1,dp(48)));
+        card.addView(seek,new LinearLayout.LayoutParams(-1,dp(54)));
         seek.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener(){
             @Override public void onProgressChanged(SeekBar bar,int progress,boolean fromUser){
-                selectedUseMinutes=progress+5;value.setText(selectedUseMinutes+" دقیقه");
+                selectedUseMinutes=progress+5;
+                value.setText(selectedUseMinutes+" دقیقه");
             }
             @Override public void onStartTrackingTouch(SeekBar bar){}
             @Override public void onStopTrackingTouch(SeekBar bar){}
         });
-        addGap(card,14);
-        Button confirm=button("شروع زمان استفاده",0xFFE7AE74,0xFF17203C);
-        Button back=button("بازگشت",0xFF293557,Color.WHITE);
+
+        LinearLayout range=new LinearLayout(this);
+        range.setGravity(Gravity.CENTER_VERTICAL);
+        range.setLayoutDirection(View.LAYOUT_DIRECTION_LTR);
+        TextView min=text("۵ دقیقه",10,0xFF9EABC9,false);
+        TextView max=text("۶۰ دقیقه",10,0xFF9EABC9,false);
+        range.addView(min,new LinearLayout.LayoutParams(0,-2,1f));
+        range.addView(max,new LinearLayout.LayoutParams(0,-2,1f));
+        card.addView(range,new LinearLayout.LayoutParams(-1,-2));
+
+        addGap(card,16);
+        Button confirm=button("تأیید و شروع زمان",0xFFE59A55,0xFF17203C);
+        Button back=button("بازگشت",0xFF2A3658,Color.WHITE);
         card.addView(confirm,new LinearLayout.LayoutParams(-1,-2));
-        addGap(card,7);
-        card.addView(back,new LinearLayout.LayoutParams(-1,-2));
+        LinearLayout.LayoutParams backLp=new LinearLayout.LayoutParams(-1,-2);
+        backLp.topMargin=dp(8);
+        card.addView(back,backLp);
         confirm.setOnClickListener(v->grantTemporaryAccess());
         back.setOnClickListener(v->showWarning(promptedPackage));
         replaceOverlayContent(card);
@@ -275,7 +398,8 @@ public class FocusGuardService extends AccessibilityService {
     private void showOverlay(View content){
         if(windowManager==null)windowManager=(WindowManager)getSystemService(WINDOW_SERVICE);
         FrameLayout root=new FrameLayout(this);
-        root.setBackgroundColor(0xE8101633);
+        root.setBackground(new GradientDrawable(GradientDrawable.Orientation.TL_BR,
+                new int[]{0xF5081028,0xF2101633,0xF5081028}));
         ScrollView scroll=new ScrollView(this);
         scroll.setFillViewport(true);scroll.setClipToPadding(false);
         FrameLayout.LayoutParams scrollLp=new FrameLayout.LayoutParams(-1,-1);
