@@ -212,9 +212,11 @@ public class FocusGuardService extends AccessibilityService {
 
     private boolean isAllowed(String pkg,Set<String> selected){
         if(pkg==null || pkg.isEmpty())return true;
-        if(pkg.equals(getPackageName()) || pkg.equals("android") || pkg.equals("com.android.systemui") || isDefaultInputMethod(pkg))return true;
+        if(pkg.equals(getPackageName()) || pkg.equals("android") || pkg.equals("com.android.systemui") ||
+                isDefaultInputMethod(pkg) || isBiometricSystemComponent(pkg))return true;
 
-        // Only essential system handlers bypass the user's allowlist.
+        // Only essential system handlers and the operating system's biometric
+        // authentication components bypass the user's allowlist.
         // Preinstalled/system apps such as Chrome, Google and YouTube must remain
         // controllable when the user has not selected them.
         Intent home=new Intent(Intent.ACTION_MAIN);home.addCategory(Intent.CATEGORY_HOME);
@@ -225,6 +227,15 @@ public class FocusGuardService extends AccessibilityService {
         Intent settings=new Intent(Settings.ACTION_SETTINGS);
         if(isHandler(pkg,home)||isHandler(pkg,dial)||isHandler(pkg,sms)||isHandler(pkg,camera)||isHandler(pkg,alarms)||isHandler(pkg,settings))return true;
         return selected!=null && selected.contains(pkg);
+    }
+
+    private boolean isBiometricSystemComponent(String pkg){
+        // Samsung One UI biometric UI and authentication services.
+        // Keep this list narrow so ordinary preinstalled apps remain restrictable.
+        return "com.samsung.android.biometrics.app.setting".equals(pkg) ||
+                "com.samsung.android.biometrics".equals(pkg) ||
+                "com.samsung.android.authfw".equals(pkg) ||
+                "com.samsung.android.bio.face.service".equals(pkg);
     }
 
     private boolean isDefaultInputMethod(String pkg){
