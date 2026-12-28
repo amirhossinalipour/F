@@ -352,7 +352,6 @@ public class FocusGuardService extends AccessibilityService {
     }
 
     private void showWarning(String pkg){
-        if(focusOverlay!=null)return;
         promptedPackage=pkg;promptedLabel=getAppLabel(pkg);
         selectedUseMinutes=15;
 
@@ -410,7 +409,8 @@ public class FocusGuardService extends AccessibilityService {
 
         yes.setOnClickListener(v->showDurationPicker());
         no.setOnClickListener(v->returnToStudy("به مسیر مطالعه برگشتی."));
-        showOverlay(card);
+        if(focusOverlay==null)showOverlay(card);
+        else replaceOverlayContent(card);
     }
 
     private void showDurationPicker(){
@@ -436,6 +436,7 @@ public class FocusGuardService extends AccessibilityService {
         card.addView(value,new LinearLayout.LayoutParams(-1,-2));
 
         SeekBar seek=new SeekBar(this);
+        seek.setLayoutDirection(View.LAYOUT_DIRECTION_LTR);
         seek.setMax(55);seek.setProgress(selectedUseMinutes-5);
         seek.setPadding(dp(3),dp(10),dp(3),dp(10));
         if(android.os.Build.VERSION.SDK_INT>=21){
