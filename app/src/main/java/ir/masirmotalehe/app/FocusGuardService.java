@@ -200,17 +200,21 @@ public class FocusGuardService extends AccessibilityService {
         String pkg=seq.toString();
         if(pkg.isEmpty())return;
 
-        // Track the actual last window-state package first, including the study app,
-        // System UI, and biometric UI. Expiration must only redirect when that exact
-        // app is still foreground; otherwise an old grant could disrupt another app.
-        currentForegroundPackage=pkg;
-
-        // These packages are not subject to the temporary-app prompt.
-        if(pkg.equals(getPackageName()) || pkg.equals("android") ||
-                pkg.equals("com.android.systemui") || isBiometricSystemComponent(pkg)) {
-            if(focusOverlay!=null && !pkg.equals(promptedPackage))removeOverlay();
+        // The accessibility overlay is hosted by this app. Android may emit a
+        // window-state event for the overlay itself as soon as it is attached.
+        // Do not treat that event as a real app switch and, most importantly,
+        // do not close the prompt that generated it.
+        if(pkg.equals(getPackageName())){
+            if(focusOverlay==null)currentForegroundPackage=pkg;
             return;
         }
+
+        // Track actual external foreground windows. System UI and biometric UI
+        // are exempt from the guard prompt, but must never dismiss an existing
+        // app-specific warning merely because their own window changed.
+        currentForegroundPackage=pkg;
+        if(pkg.equals("android") || pkg.equals("com.android.systemui") ||
+                isBiometricSystemComponent(pkg))return;
         SharedPreferences p=prefs();
         if(!p.getBoolean(PREF_ACTIVE,false))return;
         if(getSessionRemainingMs(p)<=0){endFocusSession();return;}
