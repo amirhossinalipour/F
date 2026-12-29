@@ -47,7 +47,7 @@ public class FocusGuardService extends AccessibilityService {
     private static final String PREF_SUBJECT="focus_subject";
     private static final int MAX_APP_VISITS=3;
     private static final long MIN_APP_USE_MS=5L*60L*1000L;
-    private static final long MAX_APP_USE_MS=60L*60L*1000L;
+    private static final long MAX_APP_USE_MS=30L*60L*1000L;
 
     private final Handler handler=new Handler(Looper.getMainLooper());
     private WindowManager windowManager;
@@ -474,7 +474,10 @@ public class FocusGuardService extends AccessibilityService {
 
         SeekBar seek=new SeekBar(this);
         seek.setLayoutDirection(View.LAYOUT_DIRECTION_LTR);
-        seek.setMax(55);seek.setProgress(selectedUseMinutes-5);
+        final int minUseMinutes=(int)(MIN_APP_USE_MS/60000L);
+        final int maxUseMinutes=(int)(MAX_APP_USE_MS/60000L);
+        seek.setMax(maxUseMinutes-minUseMinutes);
+        seek.setProgress(Math.max(0,Math.min(seek.getMax(),selectedUseMinutes-minUseMinutes)));
         seek.setPadding(dp(3),dp(10),dp(3),dp(10));
         if(android.os.Build.VERSION.SDK_INT>=21){
             seek.setProgressTintList(android.content.res.ColorStateList.valueOf(0xFFE59A55));
@@ -484,7 +487,7 @@ public class FocusGuardService extends AccessibilityService {
         card.addView(seek,new LinearLayout.LayoutParams(-1,dp(54)));
         seek.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener(){
             @Override public void onProgressChanged(SeekBar bar,int progress,boolean fromUser){
-                selectedUseMinutes=progress+5;
+                selectedUseMinutes=progress+minUseMinutes;
                 value.setText(selectedUseMinutes+" دقیقه");
             }
             @Override public void onStartTrackingTouch(SeekBar bar){}
@@ -495,7 +498,7 @@ public class FocusGuardService extends AccessibilityService {
         range.setGravity(Gravity.CENTER_VERTICAL);
         range.setLayoutDirection(View.LAYOUT_DIRECTION_LTR);
         TextView min=text("۵ دقیقه",10,0xFF9EABC9,false);
-        TextView max=text("۶۰ دقیقه",10,0xFF9EABC9,false);
+        TextView max=text("۳۰ دقیقه",10,0xFF9EABC9,false);
         range.addView(min,new LinearLayout.LayoutParams(0,-2,1f));
         range.addView(max,new LinearLayout.LayoutParams(0,-2,1f));
         card.addView(range,new LinearLayout.LayoutParams(-1,-2));
@@ -567,6 +570,8 @@ public class FocusGuardService extends AccessibilityService {
         SharedPreferences p=prefs();
         int used=getAttemptCount(promptedPackage);
         if(used>=MAX_APP_VISITS){returnToStudy("سه فرصت استفاده از این برنامه تمام شده است.");return;}
+        selectedUseMinutes=Math.max((int)(MIN_APP_USE_MS/60000L),
+                Math.min((int)(MAX_APP_USE_MS/60000L),selectedUseMinutes));
         long until=System.currentTimeMillis()+selectedUseMinutes*60L*1000L;
         saveAttemptCount(promptedPackage,used+1);
         saveTemporaryAccess(promptedPackage,until);
