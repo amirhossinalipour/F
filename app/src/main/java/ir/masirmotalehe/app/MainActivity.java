@@ -304,7 +304,7 @@ public class MainActivity extends Activity {
             runOnUiThread(()->{
                 if(isFocusAccessibilityEnabled()){
                     Toast.makeText(MainActivity.this,"دسترسی نگهبان تمرکز از قبل فعال است.",Toast.LENGTH_SHORT).show();
-                    notifyWebFocusAccessibilityChanged();
+                    MainActivity.this.notifyWebFocusAccessibilityChanged();
                     return;
                 }
                 new AlertDialog.Builder(MainActivity.this)
@@ -319,12 +319,6 @@ public class MainActivity extends Activity {
         private void openAccessibilitySettingsPage() {
             try { startActivity(new Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)); }
             catch(ActivityNotFoundException e) { Toast.makeText(MainActivity.this,"تنظیمات دسترس‌پذیری در دسترس نیست.",Toast.LENGTH_LONG).show(); }
-        }
-
-        private void notifyWebFocusAccessibilityChanged() {
-            if(webView==null)return;
-            webView.post(()->webView.evaluateJavascript(
-                "window.onMasirFocusAccessibilityReturned && window.onMasirFocusAccessibilityReturned()",null));
         }
 
         @JavascriptInterface public boolean startFocusGuard(String packagesJson) {
@@ -413,6 +407,14 @@ public class MainActivity extends Activity {
                 Toast.makeText(this,"فایل با موفقیت ذخیره شد.",Toast.LENGTH_LONG).show();
             } catch(Exception e) { Toast.makeText(this,"ذخیره فایل ناموفق بود؛ دوباره تلاش کن.",Toast.LENGTH_LONG).show(); }
         }
+    }
+
+    private void notifyWebFocusAccessibilityChanged() {
+        if(webView==null || isFinishing())return;
+        webView.post(()->{
+            if(webView!=null)webView.evaluateJavascript(
+                "window.onMasirFocusAccessibilityReturned && window.onMasirFocusAccessibilityReturned()",null);
+        });
     }
 
     @Override protected void onResume() {
