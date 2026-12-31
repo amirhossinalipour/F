@@ -297,10 +297,34 @@ public class MainActivity extends Activity {
         }
 
         @JavascriptInterface public void openFocusAccessibilitySettings() {
+            runOnUiThread(()->openAccessibilitySettingsPage());
+        }
+
+        @JavascriptInterface public void requestFocusAccessibilityActivation() {
             runOnUiThread(()->{
-                try { startActivity(new Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)); }
-                catch(ActivityNotFoundException e) { Toast.makeText(MainActivity.this,"تنظیمات دسترس‌پذیری در دسترس نیست.",Toast.LENGTH_LONG).show(); }
+                if(isFocusAccessibilityEnabled()){
+                    Toast.makeText(MainActivity.this,"دسترسی نگهبان تمرکز از قبل فعال است.",Toast.LENGTH_SHORT).show();
+                    notifyWebFocusAccessibilityChanged();
+                    return;
+                }
+                new AlertDialog.Builder(MainActivity.this)
+                    .setTitle("فعال‌سازی نگهبان تمرکز")
+                    .setMessage("برای تشخیص برنامه‌ای که در زمان مطالعه باز می‌شود، اندروید این دسترسی را لازم می‌داند. مسیر مطالعه فقط نام برنامهٔ فعال را دریافت می‌کند و محتوای صفحه، پیام‌ها یا نوشته‌های برنامه‌ها را نمی‌خواند. فعال‌سازی اختیاری است و هر زمان می‌توانی آن را از تنظیمات اندروید خاموش کنی.")
+                    .setPositiveButton("رفتن به تنظیمات",(dialog,which)->openAccessibilitySettingsPage())
+                    .setNegativeButton("فعلاً نه",(dialog,which)->dialog.dismiss())
+                    .show();
             });
+        }
+
+        private void openAccessibilitySettingsPage() {
+            try { startActivity(new Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)); }
+            catch(ActivityNotFoundException e) { Toast.makeText(MainActivity.this,"تنظیمات دسترس‌پذیری در دسترس نیست.",Toast.LENGTH_LONG).show(); }
+        }
+
+        private void notifyWebFocusAccessibilityChanged() {
+            if(webView==null)return;
+            webView.post(()->webView.evaluateJavascript(
+                "window.onMasirFocusAccessibilityReturned && window.onMasirFocusAccessibilityReturned()",null));
         }
 
         @JavascriptInterface public boolean startFocusGuard(String packagesJson) {
@@ -389,6 +413,13 @@ public class MainActivity extends Activity {
                 Toast.makeText(this,"فایل با موفقیت ذخیره شد.",Toast.LENGTH_LONG).show();
             } catch(Exception e) { Toast.makeText(this,"ذخیره فایل ناموفق بود؛ دوباره تلاش کن.",Toast.LENGTH_LONG).show(); }
         }
+    }
+
+    @Override protected void onResume() {
+        super.onResume();
+        // Re-check the system accessibility toggle as soon as the user returns
+        // from Android Settings. Do not ask again if it is already enabled.
+        notifyWebFocusAccessibilityChanged();
     }
 
     @Override protected void onSaveInstanceState(Bundle outState) {
