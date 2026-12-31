@@ -3257,3 +3257,30 @@ body.timer-view-active .timer-actions.focus-mode-actions .btn {
   min-height: 58px;
   justify-content: center;
 }
+
+
+/* Dedicated profile settings page; its only entry point is the header profile chip. */
+.profile-chip-button{appearance:none;-webkit-appearance:none;cursor:pointer;font:inherit;text-align:start;border-color:color-mix(in srgb,var(--hero-text) 25%,transparent);}
+.profile-chip-button:focus-visible{outline:2px solid var(--hero-text);outline-offset:3px;}
+.profile-page{width:100%;max-width:760px;margin:0 auto 24px;min-width:0;}
+.profile-page-head{align-items:center;gap:12px;}
+.profile-page-head>div{min-width:0;}
+.profile-page-head h2{margin:0 0 4px;}
+.profile-page-head small{color:var(--muted);}
+.profile-page-identity{margin:14px 0 12px;}
+.profile-page .profile-name-field{max-width:100%;}
+.profile-setting-row{display:flex;align-items:center;justify-content:space-between;gap:14px;padding:14px 2px;border-bottom:1px solid var(--line);}
+.profile-setting-row>div:first-child{min-width:0;flex:1;}
+.profile-setting-row>div:first-child strong{display:block;margin-bottom:4px;}
+.profile-setting-row>div:first-child small{display:block;line-height:1.8;}
+.profile-setting-control{width:min(230px,44%);flex:0 0 min(230px,44%);}
+.profile-setting-control .app-picker{width:100%;}
+.profile-page .settings-goal-row{border-bottom:0;}
+.profile-page-note{margin:14px 0 0;padding-top:10px;border-top:1px solid var(--line);line-height:1.9;}
+@media(max-width:520px){
+ .profile-page-head{align-items:flex-start;}
+ .profile-page-head .btn{flex:none;padding-inline:9px;}
+ .profile-setting-row{align-items:flex-start;flex-direction:column;gap:8px;padding:12px 0;}
+ .profile-setting-control{width:100%;max-width:none;flex-basis:auto;}
+ .profile-page .goal-hours-control{width:100%;max-width:120px;flex:0 0 auto;}
+}
