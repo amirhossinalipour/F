@@ -47,7 +47,7 @@ public class FocusGuardService extends AccessibilityService {
     private static final String PREF_SUBJECT="focus_subject";
     private static final int MAX_APP_VISITS=3;
     private static final long MIN_APP_USE_MS=5L*60L*1000L;
-    private static final long MAX_APP_USE_MS=30L*60L*1000L;
+    private static final long MAX_APP_USE_MS=15L*60L*1000L;
 
     private final Handler handler=new Handler(Looper.getMainLooper());
     private WindowManager windowManager;
