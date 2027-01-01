@@ -1451,7 +1451,6 @@ function renderGuide(){return `
 function renderProfileSettings(){return `<section class="panel profile-page">
  <div class="section-head profile-page-head" style="margin-top:0">
   <div><h2>تنظیمات پروفایل</h2><small>اطلاعات تحصیلی و هدف مطالعه‌ات رو مدیریت کن.</small></div>
-  <button type="button" class="btn btn-soft btn-sm" data-action="close-profile-settings">← بازگشت</button>
  </div>
  <section class="profile-settings-card profile-page-identity">
   <div class="profile-settings-preview">
